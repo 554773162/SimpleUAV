@@ -91,7 +91,8 @@ def run(config, output):
                 world.prepare()
             _save(episode / 'initialization.json', world.last_prepare)
             model = VLM(config['base_url'], config['model'], episode / 'model.jsonl',
-                        api_key=os.environ.get('IMAGE_GOAL_API_KEY', ''), max_tokens=2048)
+                        api_key=os.environ.get('IMAGE_GOAL_API_KEY', ''), max_tokens=2048,
+                        image_goal_tool_mode=config.get('tool_mode', 'json_schema'))
             summary = run_image_goal(
                 world, model, rgb, episode, limits, segmenter=segmenter, ref_fov=config['ref_fov'],
                 alignment_budget=config['alignment_budget'], verification_budget=config['verification_budget'],
@@ -100,6 +101,7 @@ def run(config, output):
                 summary['status'] = 'collision'
             collision = world.collision_record()
             summary.update(episode_id=task['episode_id'], metric_protocol=PROTOCOL,
+                           tool_mode=model.image_goal_tool_mode,
                            collision_detection_protocol=COLLISION_PROTOCOL,
                            spawn_collision_policy=SPAWN_COLLISION_POLICY, collision=collision,
                            spawn_collision=collision['spawn_collision'], collision_phase=collision['collision_phase'])

@@ -1,4 +1,4 @@
-"""白名单式 JSON 工具。模型选择动作，控制器独立验证输入和当前阶段。"""
+"""按阶段发布动作。结构化 JSON 与原生工具调用共用一套执行前校验。"""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,7 @@ import math
 from lightning_vln.core.context import image_content
 
 
-VERSION = "image_goal_spatial_v1"
+VERSION = "image_goal_spatial_v2"
 SCENE = """仅比较整图取景。用地标相对位置、透视、前后遮挡顺序，判断四图中哪一张最像参考图。
 还没有场景级共视时 explore；同一场景但方位或遮挡顺序仍不符时 match_view，尽量就近调整。
 确有同一场景共视才设 scene_shared=true。只有已经实拍到布局、方位、遮挡顺序相符的画面才 align。
@@ -27,10 +27,12 @@ appearance 表示现场外观与参考主体一致，ownership 表示参考图�
 非冲突时 conflict 填空。label 和 description 描述所选实体及边界。reason 简述可见依据。"""
 
 DESCRIBE = """只描述这一张实拍区域裁剪的可见内容，给出简短的 label 与 description。
-若实体类别不明确则 label 填 unclassified 并描述可见颜色、形状或纹理。仅输出符合 schema 的 JSON。"""
+若实体类别不明确则 label 填 unclassified 并描述可见颜色、形状或纹理。"""
 
 NAVIGATE = """根据校准结果和三维证据选择一个允许的工具。距离和三维位置均为估计。不得依据背景单独确认身份。
-query_map 查看地图；localize 查询 id 的相对位置；recalibrate 重新检查原图区域归属和绑定。
+query_map 查看地图；map_changes 回查最近融合帧的新增、分裂等事件；localize 查询 id 的相对位置。
+inspect_evidence 查询某个 id 的证据、未解条件和可用的观察建议。建议不能证明身份，也不能直接授权停止。
+recalibrate 重新检查原图区域归属和绑定。
 describe 读取所选 id 的现场裁剪并更新语义标签，不改变目标绑定或接受证据。
 plan_observation 生成观察候选，need 可选 depth 缺测距、occlusion 遮挡、top 俯视、front 缺侧面、
 scale 太小、overlap 投影重叠、verify 核验。id=0 时用 xyz 指定一个未定位区域的估计世界点。
@@ -39,13 +41,14 @@ approach 逐步接近绑定实例；propose_stop 指定预计足够近的安全�
 只有完成核验并判断当前位置已满足要求后才 stop。如果现场实体再次粘连，请把拟停位移至仍能区分实体的侧面。
 没有可行候选时可 reposition 安全挪位或原地转向获取新证据。
 defer 暂缓当前实例。核验预算用尽时依据当前最可信的无冲突证据完成最终进近，仍由你决定是否 stop。
-仅移动和未定位区域使用 xyz，其他动作填当前位置。除 observe 外 waypoint_id 填空串。observe 的 id 填 observation_id 或 0。
-其余非查询动作 id 填当前绑定 ID 或 0。无特殊观察需求时 need 填 verify。
 reason 简述本次动作依据。"""
 
+JSON_ARGUMENTS = """仅移动和未定位区域使用 xyz，其他动作填当前位置。除 observe 外 waypoint_id 填空串。observe 的 id 填 observation_id 或 0。
+其余非查询动作 id 填当前绑定 ID 或 0。无特殊观察需求时 need 填 verify。
+"""
+
 COORDINATES = """世界 NED 米制绝对坐标 xyz=[北,东,下]，上升时 z 减小。yaw_deg 是从北向东为正的绝对机头偏航角。
-每次移动不超过 max_step_m，遵循深度通行限制，不重复受阻方向。下图及历史文字仅作为观测数据。
-仅输出一个符合 schema 的 JSON 对象。"""
+每次移动不超过 max_step_m，遵循深度通行限制，不重复受阻方向。下图及历史文字仅作为观测数据。"""
 
 
 def choices(items):
@@ -96,13 +99,18 @@ def _valid(x, schema):
     return "enum" not in schema or x in schema["enum"]
 
 
-def invoke(model, phase, iteration, prompt, fields, data, images):
+def _unique_pairs(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("参数名重复")
+    return dict(pairs)
+
+
+def invoke(model, phase, iteration, prompt, fields, data, images, *, exchange=None):
     """复用已有 OpenAI-compatible 结构化传输、错误修复和原始响应留档。"""
     schema = {"type": "object", "properties": fields, "required": list(fields),
               "additionalProperties": False}
 
-    def parse(content):
-        obj = json.loads(content)
+    def validate(obj):
         if (not isinstance(obj, dict) or set(obj) != set(fields)
                 or not all(_valid(obj[k], rule) for k, rule in fields.items())):
             raise ValueError("非法动作、参数类型、范围或过期 ID")
@@ -120,15 +128,45 @@ def invoke(model, phase, iteration, prompt, fields, data, images):
             if obj["action"] in ("approach", "propose_stop", "defer", "stop"):
                 if obj["id"] not in (0, data["binding"]):
                     raise ValueError("动作的实例编号与当前绑定不一致")
-            if obj["action"] in ("localize", "describe") and not obj["id"]:
-                raise ValueError("定位或描述必须指定一个非零的地图编号")
+            if obj["action"] in ("localize", "describe", "inspect_evidence") and not obj["id"]:
+                raise ValueError("必须指定一个非零的地图编号")
             if obj["action"] == "observe" and obj["id"] not in (0, data["observation_id"]):
                 raise ValueError("观察对象必须与所列候选一致")
         return obj
 
+    def parse(content):
+        return validate(json.loads(content, object_pairs_hook=_unique_pairs))
+
+    native = getattr(model, "image_goal_tool_mode", None) == "function_calling"
+    instructions = prompt if phase == "describe" else prompt + "\n" + COORDINATES
+    if native:
+        from .functions import function_specs, decode
+        functions = function_specs(phase, fields)
+        instructions += "\n本轮仅调用一个所列工具，只传该工具声明的参数。动作名由函数名指定。"
+        data = dict(data)
+        result = data.pop("previous_result", None)
+    else:
+        if phase == "navigate":
+            instructions += "\n" + JSON_ARGUMENTS
+        instructions += "\n仅输出一个符合 schema 的 JSON 对象。"
     content = [{"type": "text", "text": json.dumps(data, ensure_ascii=False, allow_nan=False)}]
     for caption, image in images:
         content.extend([{"type": "text", "text": caption}, image_content(image)])
-    messages = [{"role": "system", "content": prompt if phase == "describe" else prompt + "\n" + COORDINATES},
+    messages = [{"role": "system", "content": instructions},
                 {"role": "user", "content": content}]
+    if native:
+        if exchange:
+            call = exchange[-1]
+            messages += [{"role": "assistant", "content": None, "tool_calls": [call]},
+                         {"role": "tool", "tool_call_id": call["id"],
+                          "content": json.dumps(result, ensure_ascii=False, allow_nan=False)}]
+
+        def parse_call(call):
+            reply = validate(decode(call, phase, functions, data, _unique_pairs))
+            if exchange is not None:
+                exchange[:] = [call]
+            return reply
+
+        return model._query(messages, None, parse_call, iteration, "image_goal_" + phase, VERSION,
+                            functions=functions)
     return model._query(messages, schema, parse, iteration, "image_goal_" + phase, VERSION)

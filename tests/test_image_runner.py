@@ -32,7 +32,8 @@ class ImageRunnerTests(unittest.TestCase):
 
     def test_input_validation(self):
         for field in (dict(goal_image=self.image.name), dict(success_distance=20),
-                      dict(decisions=True), dict(ref_fov=180), dict(benchmark='uavon')):
+                      dict(decisions=True), dict(ref_fov=180), dict(benchmark='uavon'),
+                      dict(tool_mode='auto')):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 core.save(self.path, self.cfg | field)
                 launcher.configure(self.path)

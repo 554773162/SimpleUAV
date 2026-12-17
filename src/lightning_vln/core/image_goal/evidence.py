@@ -32,9 +32,27 @@ class Hypothesis:
         if crop:
             self.crops = (self.crops + [crop])[-2:]
 
-    def summary(self):
+    def summary(self, history_size=2):
         return dict(status=self.status, appearance=self.appearance, ownership=self.ownership,
-                    conflict=self.conflict, gaps=self.gaps, recent=self.history[-2:])
+                    conflict=self.conflict, gaps=self.gaps, recent=self.history[-history_size:])
+
+
+def observation_need(hypothesis, geometry, *, baseline, stop_distance):
+    """按尚缺证据建议观察目的，不修改证据或批准任何动作。"""
+    if hypothesis.conflict:
+        return None
+    if not geometry["observed_now"]:
+        # 不可见可能源于转向、出画、深度无效等，不能直接推断存在遮挡。
+        return "verify"
+    if geometry["risk"] and geometry["span_deg"] < baseline:
+        return "front"
+    if "appearance" in hypothesis.gaps and geometry["distance_m"] > stop_distance:
+        return "scale"
+    if "ownership" in hypothesis.gaps:
+        return "overlap"
+    if "appearance" in hypothesis.gaps:
+        return "verify"
+    return None
 
 
 @dataclass

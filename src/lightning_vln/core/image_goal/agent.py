@@ -11,10 +11,10 @@ from lightning_vln.core.motion_options import repeated_direction
 
 from . import tools
 from .calibration import calibrate, live_regions
-from .evidence import Hypothesis, Proposal, audit, location
+from .evidence import Hypothesis, Proposal, audit, location, observation_need
 from .execution import Action, flight
 from .mapping import InstanceMap
-from .waypoints import observation_waypoints
+from .waypoints import coverage_span, observation_waypoints
 
 
 class History:
@@ -71,6 +71,9 @@ class ImageGoalPolicy:
         self.hypotheses = {}
         self.target = self.proposal = self.calibration = None
         self.changes = []
+        # 校准会清空待处理变化。保留独立的只读窗口供模型回查飞行中的分裂和退役。
+        self.recent_changes = deque(maxlen=64)
+        self.change_count = 0
         self.visits, self.failed = deque(maxlen=128), deque(maxlen=8)
         self.step = 0
         self.trace = output / "tools.jsonl"
@@ -83,12 +86,15 @@ class ImageGoalPolicy:
         self.frames += 1
         self.changes.extend(events)
         if events:
+            self.change_count += len(events)
+            self.recent_changes.extend(dict(frame=self.frames, **event) for event in events)
             self.log("map_update", frame=self.frames, changes=events)
 
-    def _call(self, phase, prompt, fields, data, extra=()):
+    def _call(self, phase, prompt, fields, data, extra=(), *, exchange=None):
         images = [("原始参考照片", self.reference), *extra]
         images += [("当前相机 " + name, v.rgb) for name, v in self.obs.views.items()]
-        reply = tools.invoke(self.model, phase, self.step, prompt, fields, self.state | data, images)
+        reply = tools.invoke(self.model, phase, self.step, prompt, fields, self.state | data, images,
+                             exchange=exchange)
         self.log(phase, call=reply)
         return reply
 
@@ -205,7 +211,27 @@ class ImageGoalPolicy:
                      unstable=self.unstable, exhausted=self.rounds >= self.verification_budget,
                      baseline=self.baseline, limits=self.limits)
 
-    def _options(self, key, need, xyz=None):
+    def _inspect_evidence(self, key, check, *, can_plan):
+        item = self.map.instances[key]
+        h = self.hypotheses.get(key) or Hypothesis(status="unexamined")
+        geometry = location(item, self.obs.position)
+        geometry.update(observed_now=self.map.observed_now(key), observations=item.observations,
+                        span_deg=coverage_span(geometry["coverage_deg"]))
+        result = dict(**geometry, bound=key == self.target, evidence=h.summary(history_size=4),
+                      suggested_need=None, candidate_count=0)
+        if key == self.target:
+            result["stop_blockers"] = check["blockers"]
+        if can_plan:
+            need = observation_need(h, geometry, baseline=self.baseline,
+                                    stop_distance=min(5., self.limits.stop_distance))
+            if need:
+                # 预检不发布可执行的航点 ID，也不替换已有候选。
+                candidates = self._options(key, need, preview=True)
+                if candidates:
+                    result.update(suggested_need=need, candidate_count=len(candidates))
+        return result
+
+    def _options(self, key, need, xyz=None, *, preview=False):
         scene = self.map.instances
         if key == 0:
             # 深度无效时只用于选择视角，不能污染真实地图或进入停止条件。
@@ -217,7 +243,8 @@ class ImageGoalPolicy:
                                       max_depth=self.map.max_depth)
         items = [w for w in items if w["path_m"] > self.limits.arrival
                  and not repeated_direction(self.obs.position, np.asarray(w["xyz"]), self.failed)]
-        self.log("observation_options", need=need, id=key, candidates=items)
+        if not preview:
+            self.log("observation_options", need=need, id=key, candidates=items)
         return items
 
     def _movement(self, response):
@@ -234,8 +261,11 @@ class ImageGoalPolicy:
 
     def _navigate(self):
         options, result, observation_id = [], None, None
+        # 原生工具的调用 ID 只在本次决策内回传，嵌套的描述或重判使用独立请求。
+        exchange = []
         # 工具查询不计作飞行。每个决策回合最多四次只读/重判调用。
-        for turn in range(5):
+        query_budget = 4
+        for turn in range(query_budget + 1):
             check = self._audit()
             mandatory = bool(check and check["side_required"])
             if mandatory:
@@ -248,10 +278,10 @@ class ImageGoalPolicy:
                     allowed += ["approach", "propose_stop"]
                     if check["stop_allowed"]:
                         allowed.append("stop")
-                if turn < 4:
-                    allowed += ["query_map", "recalibrate"]
+                if turn < query_budget:
+                    allowed += ["query_map", "map_changes", "recalibrate"]
                     if self.map.instances:
-                        allowed += ["localize", "describe"]
+                        allowed += ["localize", "describe", "inspect_evidence"]
                     if remaining > 0:
                         allowed.append("plan_observation")
                     if self.target:
@@ -274,7 +304,8 @@ class ImageGoalPolicy:
             self.log("audit", binding=self.target, audit=check, allowed=allowed, remaining=remaining)
             extra = [("校准叠加图 " + self.calibration.diagnostics["overlay_frame"], self.calibration.overlay)]
             response = self._call("navigate", tools.NAVIGATE,
-                                  tools.action_args(allowed, self.map.instances, options), state, extra)
+                                  tools.action_args(allowed, self.map.instances, options), state, extra,
+                                  exchange=exchange)
             action, key = response["action"], response["id"]
             if action == "observe":
                 option = next(w for w in options if w["waypoint_id"] == response["waypoint_id"])
@@ -294,13 +325,19 @@ class ImageGoalPolicy:
                 result = self._describe(key)
             elif action == "query_map":
                 result = self.map.summary()
+            elif action == "map_changes":
+                result = dict(mapped_frames=self.frames, map_ids=list(self.map.instances),
+                              changes=list(self.recent_changes),
+                              omitted_events=self.change_count - len(self.recent_changes))
+            elif action == "inspect_evidence":
+                result = self._inspect_evidence(key, check, can_plan=remaining > 0 and turn + 1 < query_budget)
             elif action == "recalibrate":
                 self._identify(retry_pose=True)
-                options, result = [], self.calibration.regions
+                options, observation_id, result = [], None, self.calibration.regions
             elif action == "defer":
                 self.hypotheses[self.target].status = "deferred"
                 self.target = self.proposal = None
-                options, result = [], self._outcomes()
+                options, observation_id, result = [], None, self._outcomes()
             self.log("tool_result", action=action, result=result)
         raise ValueError("本次工具查询预算已用尽")
 

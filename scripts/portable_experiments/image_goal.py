@@ -14,7 +14,7 @@ BENCHMARK = 'uavon-image-goal'
 DEFAULTS = dict(base_url='http://127.0.0.1:8000/v1', airsim_host='127.0.0.1',
                 airsim_port=30100, vehicle='Drone_1', decisions=100, ref_fov=None,
                 alignment_budget=6, verification_budget=3, min_baseline_deg=25.0,
-                sam_checkpoint=None, sam_device='cuda')
+                sam_checkpoint=None, sam_device='cuda', tool_mode='json_schema')
 
 
 def checksum(path):
@@ -31,6 +31,8 @@ def configure(path):
     if extra or ('dataset' in cfg) == ('goal_image' in cfg):
         raise ValueError(f'只选 dataset 或 goal_image 之一，未知配置项 {sorted(extra)}')
     cfg = DEFAULTS | cfg
+    if cfg['tool_mode'] not in ('json_schema', 'function_calling'):
+        raise ValueError('tool_mode 仅支持 json_schema 或 function_calling')
     for key in ('scene', 'model', 'airsim_host', 'vehicle', 'base_url', 'sam_device'):
         if not isinstance(cfg.get(key), str) or not cfg[key].strip():
             raise ValueError(f'{key} 必须是非空字符串')
@@ -100,6 +102,7 @@ def command(action, config, output):
         inputs.add(path)
     hashes = {name: checksum(name) for name in sorted(inputs)}
     result = dict(benchmark=BENCHMARK, expected=len(rows), scene=cfg['scene'], gpu_started=False,
+                  tool_mode=cfg['tool_mode'],
                   opencv_available=find_spec('cv2') is not None,
                   segmentation='sam_vit_b' if cfg['sam_checkpoint'] else 'rgbd')
     if action == 'image-prepare':
