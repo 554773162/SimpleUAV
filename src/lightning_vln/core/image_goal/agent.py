@@ -1,5 +1,6 @@
 """双门控 Image-Goal 策略，使用 SimpleUAV 的回合循环、模拟器及运动保护。"""
 from collections import deque
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -63,6 +64,7 @@ class ImageGoalPolicy:
         self.map = InstanceMap(segmenter=segmenter)
         self.mapping = False
         self.aligned = self.best = None
+        self.pose_view = None
         self.align_steps = self.rounds = self.revisions = self.frames = 0
         self.observation_attempts = self.observation_arrivals = 0
         self.fallback = False
@@ -118,11 +120,25 @@ class ImageGoalPolicy:
                  best_estimated_error_deg=self.best[0])
         return None
 
-    def _identify(self):
+    def _identify(self, *, retry_pose=False):
         previous = self.target
         projected = {r["id"] for r in self.calibration.regions
                      if r.get("status") != "live_only"} if self.calibration else set()
-        self.calibration = c = calibrate(self.reference, self.aligned, self.map.instances, self.ref_fov)
+        anchor = self.pose_view or self.aligned
+        fov = self.ref_fov or self.aligned.fov
+        c = calibrate(self.reference, anchor, self.map.instances, fov)
+        if retry_pose and c.mode != "pnp":
+            # 侧视或进近后可取得更可靠的特征支撑。仅接受通过几何核验的位姿。
+            for name, view in self.obs.views.items():
+                if view is anchor:
+                    continue
+                trial = calibrate(self.reference, view, self.map.instances, fov)
+                if trial.mode == "pnp" and trial.regions:
+                    self.pose_view = view
+                    c = trial
+                    self.log("pose_recovered", camera=name, timestamp=int(view.timestamp))
+                    break
+        self.calibration = c
         projected.update(r["id"] for r in c.regions)
         # 只把参考视锥或绑定谱系中的变化计入停位稳定性，忽略无关相机的新背景。
         self.unstable |= any(e["id"] in projected or e["id"] == previous
@@ -173,6 +189,14 @@ class ImageGoalPolicy:
     def _outcomes(self):
         return {i: h.summary() for i, h in self.hypotheses.items() if i in self.map.instances}
 
+    def _describe(self, key):
+        obj = self.map.instances[key]
+        result = tools.invoke(self.model, "describe", self.step, tools.DESCRIBE,
+                              dict(label=tools.string(60), description=tools.string()),
+                              {"id": key}, [(f"实拍裁剪 ID {key}", obj.crop)])
+        obj.label, obj.description = result["label"], result["description"]
+        return dict(id=key, **result)
+
     def _audit(self):
         if self.target is None:
             return None
@@ -191,7 +215,8 @@ class ImageGoalPolicy:
         items = observation_waypoints(self.obs, scene, key, need, max_step=self.limits.max_step_len,
                                       radius=self.limits.radius, clearance=self.limits.clearance,
                                       max_depth=self.map.max_depth)
-        items = [w for w in items if w["path_m"] > self.limits.arrival]
+        items = [w for w in items if w["path_m"] > self.limits.arrival
+                 and not repeated_direction(self.obs.position, np.asarray(w["xyz"]), self.failed)]
         self.log("observation_options", need=need, id=key, candidates=items)
         return items
 
@@ -226,7 +251,7 @@ class ImageGoalPolicy:
                 if turn < 4:
                     allowed += ["query_map", "recalibrate"]
                     if self.map.instances:
-                        allowed.append("localize")
+                        allowed += ["localize", "describe"]
                     if remaining > 0:
                         allowed.append("plan_observation")
                     if self.target:
@@ -264,13 +289,13 @@ class ImageGoalPolicy:
                 options = self._options(key, response["need"], response["xyz"])
                 result = dict(feasible_candidates=len(options))
             elif action == "localize":
-                if key not in self.map.instances:
-                    raise ValueError("定位需要有效的地图 ID")
                 result = location(self.map.instances[key], self.obs.position)
+            elif action == "describe":
+                result = self._describe(key)
             elif action == "query_map":
                 result = self.map.summary()
             elif action == "recalibrate":
-                self._identify()
+                self._identify(retry_pose=True)
                 options, result = [], self.calibration.regions
             elif action == "defer":
                 self.hypotheses[self.target].status = "deferred"
@@ -294,7 +319,8 @@ class ImageGoalPolicy:
             if move is not None:
                 return move
         self.unstable = False
-        self._identify()
+        self.hypotheses = {i: h for i, h in self.hypotheses.items() if i in self.map.instances}
+        self._identify(retry_pose=bool(context.turns and context.turns[-1]["action"] == "observe"))
         self.changes.clear()
         return self._navigate()
 
@@ -331,6 +357,15 @@ class ImageGoalPolicy:
         return result
 
     def summary(self, count):
+        if self.mapping:
+            snapshot = dict(coordinates="world_ned_m", instances=self.map.summary(), evidence=self._outcomes())
+            (self.output / "instance-map.json").write_text(
+                json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2), encoding="utf-8")
+            arrays = {}
+            for key, item in self.map.instances.items():
+                arrays[f"points_{key}"] = item.points
+                arrays[f"features_{key}"] = item.features
+            np.savez_compressed(self.output / "instance-map.npz", **arrays)
         return dict(image_goal_version=tools.VERSION, mapped_frames=self.frames,
                     alignment_fallback=self.fallback, calibration_revisions=self.revisions,
                     observation_attempts=self.observation_attempts, observation_arrivals=self.observation_arrivals,

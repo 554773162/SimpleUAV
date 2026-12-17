@@ -104,6 +104,8 @@ class ImageReplayTests(unittest.TestCase):
                     self.assertNotIn(b'staged-private', base64.b64decode(url.split(',')[1]))
             else:
                 if phase == 'identify':
+                    self.assertTrue(any(r.get('status') == 'live_only' and r['bbox'] is None
+                                        for r in state['regions']))
                     foreground, = [r['id'] for r in state['regions'] if r.get('status') != 'live_only' and r['depth_m'] < 4.]
                     bindings.append(foreground)
                 else:

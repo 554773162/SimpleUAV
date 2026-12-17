@@ -26,8 +26,12 @@ appearance 表示现场外观与参考主体一致，ownership 表示参考图�
 仅直接看清才 supported，缺失、遮挡、太小为 unknown，明确冲突为 contradicted 并在 conflict 写明所见。
 非冲突时 conflict 填空。label 和 description 描述所选实体及边界。reason 简述可见依据。"""
 
+DESCRIBE = """只描述这一张实拍区域裁剪的可见内容，给出简短的 label 与 description。
+若实体类别不明确则 label 填 unclassified 并描述可见颜色、形状或纹理。仅输出符合 schema 的 JSON。"""
+
 NAVIGATE = """根据校准结果和三维证据选择一个允许的工具。距离和三维位置均为估计。不得依据背景单独确认身份。
 query_map 查看地图；localize 查询 id 的相对位置；recalibrate 重新检查原图区域归属和绑定。
+describe 读取所选 id 的现场裁剪并更新语义标签，不改变目标绑定或接受证据。
 plan_observation 生成观察候选，need 可选 depth 缺测距、occlusion 遮挡、top 俯视、front 缺侧面、
 scale 太小、overlap 投影重叠、verify 核验。id=0 时用 xyz 指定一个未定位区域的估计世界点。
 observe 必须复制当前候选的 waypoint_id，由你权衡视差、分离度、进近收益与代价。要求侧看时优先选斜侧方向。
@@ -110,14 +114,14 @@ def invoke(model, phase, iteration, prompt, fields, data, images):
             conflict = "contradicted" in (obj["appearance"], obj["ownership"])
             if conflict != bool(obj["conflict"].strip()) or conflict != (obj["action"] == "reject"):
                 raise ValueError("拒绝必须有可见冲突，冲突不能绑定")
-        if obj["action"] == "observe" and not obj["waypoint_id"]:
-            raise ValueError("观察航点需要有效 ID")
         if phase == "navigate":
+            if obj["action"] == "observe" and not obj["waypoint_id"]:
+                raise ValueError("观察航点需要有效 ID")
             if obj["action"] in ("approach", "propose_stop", "defer", "stop"):
                 if obj["id"] not in (0, data["binding"]):
                     raise ValueError("动作的实例编号与当前绑定不一致")
-            if obj["action"] == "localize" and not obj["id"]:
-                raise ValueError("定位必须指定一个非零的地图编号")
+            if obj["action"] in ("localize", "describe") and not obj["id"]:
+                raise ValueError("定位或描述必须指定一个非零的地图编号")
             if obj["action"] == "observe" and obj["id"] not in (0, data["observation_id"]):
                 raise ValueError("观察对象必须与所列候选一致")
         return obj
@@ -125,6 +129,6 @@ def invoke(model, phase, iteration, prompt, fields, data, images):
     content = [{"type": "text", "text": json.dumps(data, ensure_ascii=False, allow_nan=False)}]
     for caption, image in images:
         content.extend([{"type": "text", "text": caption}, image_content(image)])
-    messages = [{"role": "system", "content": prompt + "\n" + COORDINATES},
+    messages = [{"role": "system", "content": prompt if phase == "describe" else prompt + "\n" + COORDINATES},
                 {"role": "user", "content": content}]
     return model._query(messages, schema, parse, iteration, "image_goal_" + phase, VERSION)

@@ -133,6 +133,10 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(stats["observation_arrivals"], 1)
         self.assertGreater(stats["mapped_frames"], stats["decisions"])
         self.assertTrue(all(self.world.with_rgb))
+        stored = json.loads((self.output / "instance-map.json").read_text())
+        self.assertNotIn(1, [item["id"] for item in stored["instances"]])
+        with np.load(self.output / "instance-map.npz", allow_pickle=False) as clouds:
+            self.assertEqual(clouds[f"points_{stats['bound_instance_id']}"].shape[1], 3)
         self.assertAlmostEqual(np.rad2deg(np.arctan2(*self.world.headings[-2][1::-1])), selected[0]["yaw_deg"])
         logs = [json.loads(row) for row in (self.output / "tools.jsonl").read_text().splitlines()]
         self.assertTrue(any(r["event"] == "binding" and r["previous_id"] == 1 and r["current_id"] != 1
@@ -157,6 +161,31 @@ class PolicyTests(unittest.TestCase):
         reject = dict(binding(1), action="reject", appearance="contradicted", conflict="")
         with self.assertRaises(ValueError):
             self.policy(Script(scene(), reject)).decide(History("", 0), self.world.observe(), 0)
+
+    def test_describe_updates_only_selected_map_entity(self):
+        model = Script(scene(), binding(1), nav("describe", 2), dict(label="wall", description="flat"),
+                       nav("approach", 1))
+        policy = self.policy(model)
+        policy.decide(History("", 0), self.world.observe(), 0)
+        self.assertEqual(model.calls[-2], ("image_goal_describe", {"id": 2}))
+        self.assertEqual(policy.map.instances[2].label, "wall")
+        self.assertEqual(policy.target, 1)
+        self.assertNotIn(2, policy.hypotheses)
+
+    def test_unmeasured_region_can_guide_observation_without_creating_an_id(self):
+        def choose(state):
+            self.assertEqual(state["observation_id"], 0)
+            waypoint = state["observation_waypoints"][0]
+            self.assertTrue(waypoint["nominal"])
+            return nav("observe", waypoint_id=waypoint["waypoint_id"])
+
+        model = Script(scene(), dict(binding(0), action="unresolved", appearance="unknown", ownership="unknown"),
+                       nav("plan_observation", need="depth", xyz=[3.5, 0., 0.]), choose)
+        policy = self.policy(model)
+        action = policy.decide(History("", 0), self.world.observe(), 0)
+        self.assertEqual(action.action, "observe")
+        self.assertIsNone(policy.target)
+        self.assertNotIn(-1, policy.map.instances)
 
     def test_unknown_retains_prior_appearance_but_rejection_cannot_be_overwritten(self):
         h = Hypothesis()
