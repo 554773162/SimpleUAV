@@ -18,7 +18,7 @@
 
 ## 单张参考图导航（实验分支）
 
-本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求对应的 AirSim 场景和支持多图 JSON Schema 的模型服务已启动。
+本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求启动对应的 AirSim 场景和兼容 Chat Completions 的多图模型服务。示例配置用 `"tool_mode": "function_calling"` 启用原生函数调用。若服务只支持结构化 JSON，准备实验前改为 `"tool_mode": "json_schema"`。两种方式共用动作和停止检查。
 
 ```bash
 python scripts/experiment.py image-check --config configs/experiments/image-goal.local.json
