@@ -14,7 +14,11 @@ dependencies = [
   "msgpack>=1,<2",
 ]
 
+[project.optional-dependencies]
+image-goal = ["opencv-python-headless==4.11.0.86"]
+
 [tool.setuptools]
+license-files = ["LICENSE", "docs/ConceptGraphs-LICENSE.txt"]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
