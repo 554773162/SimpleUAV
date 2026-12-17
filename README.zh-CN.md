@@ -16,6 +16,18 @@
 
 <p align="center"><a href="docs/assets/method.pdf"><img src="docs/assets/method.png" width="100%" alt="SimpleUAV 方法概览：选择目标、直线飞行、检查与停止，并结合执行反馈形成闭环。"></a></p>
 
+## 单张参考图导航（实验分支）
+
+本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求对应的 AirSim 场景和支持多图 JSON Schema 的模型服务已启动。
+
+```bash
+python scripts/experiment.py image-check --config configs/experiments/image-goal.local.json
+python scripts/experiment.py image-prepare --config configs/experiments/image-goal.local.json --output outputs/image-001
+python scripts/experiment.py image-run --output outputs/image-001
+```
+
+图像任务采用无碰撞自主停止、距指定标注点不超过 5 米的协议。单图无标注时只记录轨迹与决策。下文的文字任务和已报告结果沿用原有设置。
+
 ## 方法概览
 
 SimpleUAV 利用预训练视觉语言模型实现闭环无人机搜索。输入语言目标与四路 RGB-D 观测，系统先识别当前目标候选，再结合米制深度定位，选择短段导航动作。后续决策结合上一次运动的真实结果、有限历史关键帧与简短文字记忆。RGB 图像进入 VLM，米制深度由几何定位和控制层使用。

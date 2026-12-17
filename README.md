@@ -16,6 +16,18 @@
 
 <p align="center"><a href="docs/assets/method.pdf"><img src="docs/assets/method.png" width="100%" alt="SimpleUAV method overview: select, fly straight, check and halt, with execution feedback."></a></p>
 
+## Single-photo instance navigation (experimental)
+
+This branch adds an [image-only navigation workflow](docs/image-goal.md). From the repository root, install the Python 3.12 dependencies with `python -m pip install -r requirements/image-goal.txt`. Copy the [example configuration](configs/experiments/image-goal.example.json) to `configs/experiments/image-goal.local.json`. Supply a task list or replace `dataset` with `goal_image` for a single photo. Start the matching AirSim scene and an OpenAI-compatible multimodal service with JSON Schema support before the last command.
+
+```bash
+python scripts/experiment.py image-check --config configs/experiments/image-goal.local.json
+python scripts/experiment.py image-prepare --config configs/experiments/image-goal.local.json --output outputs/image-001
+python scripts/experiment.py image-run --output outputs/image-001
+```
+
+Scored runs require a collision-free autonomous stop within 5 m of the annotated instance point. Single-photo runs without annotations save traces only. The language tasks and results below use the original evaluation settings.
+
 ## Overview
 
 SimpleUAV turns a pretrained vision-language model into a closed-loop aerial search agent. Given a language goal and four RGB-D views, it identifies current target candidates, grounds them in metric geometry, and chooses short navigation actions. Each decision uses the actual outcome of the previous motion, selected history frames, and a compact text memory. The VLM receives RGB images; metric depth is used by geometric grounding and control.
