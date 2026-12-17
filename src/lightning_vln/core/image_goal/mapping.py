@@ -164,13 +164,21 @@ def _overlap(view, labels, items, count):
     inside = (u >= 0) & (v >= 0) & (u < w) & (v < h)
     u, v = u[inside], v[inside]
     d = np.linalg.norm(local[front][inside], axis=1)
-    visible = (labels[v, u] >= 0) & (np.abs(view.depth[v, u] - d) <= np.maximum(.15, .03*d))
+    error = view.depth[v, u] - d
+    tolerance = np.maximum(.15, .03*d)
+    valid = labels[v, u] >= 0
     # 一个 ID 在同一像素至多投一票，多帧点云重叠不能增加独立支撑数。
-    pixel = v[visible] * w + u[visible]
-    indices = np.unique(owner[front][inside][visible] * (w*h) + pixel)
-    tracks, pixel = np.divmod(indices, w*h)
-    pairs = tracks * count + labels.ravel()[pixel]
-    votes = np.bincount(pairs, minlength=len(items)*count).reshape(len(items), count)
+    projected = owner[front][inside] * (w*h) + v*w + u
+
+    def tally(mask):
+        tracks, pixel = np.divmod(np.unique(projected[mask]), w*h)
+        pairs = tracks * count + labels.ravel()[pixel]
+        votes = np.bincount(pairs, minlength=len(items)*count).reshape(len(items), count)
+        return votes, tracks, pixel, pairs
+
+    votes, tracks, pixel, pairs = tally(valid & (np.abs(error) <= tolerance))
+    # 遮挡票仅用来诊断分裂，不能计入几何关联或当前可见证据。
+    hidden = tally(valid & (error < -tolerance))[0]
 
     # 地图每个 ID 最多保留 512 点。用当前可见投影的采样密度估算小区域的
     # 应得票数，并要求投影点覆盖小区域的内部，防止边缘擦过引发错误分裂。
@@ -188,7 +196,22 @@ def _overlap(view, labels, items, count):
     expected = density[:, None] * areas
     spread = spans(pairs, votes.size).reshape(votes.shape)
     supported = (votes >= .5 * expected) & (spread >= .35 * areas)
-    return votes, supported
+    return votes, supported, hidden
+
+
+def _occluded_fragments(labels, children, hidden, obj, proposals):
+    """旧表面被同一更近的区域截断时，保留原 ID，待解除遮挡后再更新。"""
+    blockers = np.flatnonzero(hidden >= 4)
+    if not len(blockers) or any(obj.features @ proposals[i].features < .9 for i in children):
+        return False
+    adjacent = np.zeros((len(proposals), len(proposals)), dtype=bool)
+    for a, b in ((labels[:-1], labels[1:]), (labels[:, :-1], labels[:, 1:])):
+        edge = (a >= 0) & (b >= 0) & (a != b)
+        adjacent[a[edge], b[edge]] = True
+    adjacent |= adjacent.T
+    # 直接相接的子区仍然允许分裂，避免旁边另有遮挡物时漏掉独立边界。
+    return (not adjacent[np.ix_(children, children)].any()
+            and adjacent[np.ix_(children, blockers)].all(axis=0).any())
 
 
 def _scores(votes, items, proposals, phys_bias=.3):
@@ -240,13 +263,22 @@ class InstanceMap:
         items = list(self.instances.values())
         matches = {}
         splits = {}
+        occluded = set()
         if items:
-            votes, supported = _overlap(view, labels, items, len(proposals))
+            votes, supported, hidden = _overlap(view, labels, items, len(proposals))
             scores = _scores(votes, items, proposals)
             # 子掩码可能只占旧大实体的一小部分，分别检查双向支撑。
             for k, (obj, row) in enumerate(zip(items, votes)):
                 children = np.flatnonzero((row >= 4) & ((row >= .12 * len(obj.points)) | supported[k]))
                 if len(children) >= 2:
+                    if (np.all((votes[:, children] >= 4).sum(axis=0) == 1)
+                            and _occluded_fragments(labels, children, hidden[k], obj, proposals)):
+                        occluded.update(children)
+                        scores[children, :] = -np.inf
+                        if not obj.risk:
+                            obj.risk = True
+                            events.append(dict(kind="changed", id=obj.id))
+                        continue
                     splits[obj.id] = children
                     del self.instances[obj.id]
                     scores[:, k] = -np.inf
@@ -267,6 +299,8 @@ class InstanceMap:
                     proposals[j] = obj
                 scores[:, k] = -np.inf
         for j, new in enumerate(proposals):
+            if j in occluded:
+                continue
             if j in matches:
                 obj = matches[j]
                 if new is obj:

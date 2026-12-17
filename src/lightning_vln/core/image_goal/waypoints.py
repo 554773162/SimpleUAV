@@ -47,15 +47,17 @@ def _projection(points, owners, target_id, origin, axes, view):
     """按相机实际宽高比和 FOV 将已知表面投到小栅格，估算遮挡与前后景重叠。"""
     h, w = view.depth.shape
     width, height = 48, max(1, round(48 * h / w))
-    focal = width / (2 * math.tan(math.radians(view.fov) / 2))
+    # 先按原相机的视锥裁剪。小栅格高度取整时不能改变垂直视场。
+    fx = width / (2 * math.tan(math.radians(view.fov) / 2))
+    fy = fx * (height * w) / (width * h)
     x, y, z = ((points - origin) @ axes).T
-    keep = (x > 1e-5) & (abs(y) * focal < x * width / 2) & (abs(z) * focal < x * height / 2)
+    keep = (x > 1e-5) & (abs(y) * fx < x * width / 2) & (abs(z) * fy < x * height / 2)
     ids, depth = owners[keep], x[keep]
     target = ids == target_id
     if not target.any():
         return None
-    u = (y[keep] * focal / depth + width / 2).astype(int).clip(0, width - 1)
-    v = (z[keep] * focal / depth + height / 2).astype(int).clip(0, height - 1)
+    u = (y[keep] * fx / depth + width / 2).astype(int).clip(0, width - 1)
+    v = (z[keep] * fy / depth + height / 2).astype(int).clip(0, height - 1)
     pixel = u + v * width
     surface = np.full(width * height, np.inf)
     np.minimum.at(surface, pixel[target], depth[target])
@@ -111,11 +113,15 @@ def observation_waypoints(obs: Observation, instances: dict[int, Instance], targ
         return []
     points = np.concatenate([i.points for i in instances.values()])
     owners = np.repeat(list(instances), [len(i.points) for i in instances.values()])
-    current, _ = _best_view(obs, obs.position, target, points, owners, align=False)
+    current, current_origin = _best_view(obs, obs.position, target, points, owners, align=False)
     blocked = set(current["occluder_ids"]) if current else set()
     history = list(target.coverage)
-    if np.linalg.norm(delta[:2]) > 1e-5:
-        history.append(math.degrees(_bearing(-delta)))
+    # 视差以当前可见相机的光心为准。看不见时仅估算位移视差，不增加观测覆盖。
+    current_ray = -delta
+    if current and current["visibility_fraction"]:
+        current_ray = current_origin - target.center
+        if np.linalg.norm(current_ray[:2]) >= max(.2, abs(current_ray[2]) * .25):
+            history.append(math.degrees(_bearing(current_ray)))
     result = []
     guard = radius + clearance
     relative = points[owners >= 0] - obs.position
@@ -136,11 +142,12 @@ def observation_waypoints(obs: Observation, instances: dict[int, Instance], targ
             continue
         ray = origin - target.center
         azimuth = math.degrees(_bearing(ray))
-        parallax = math.degrees(math.atan2(np.linalg.norm(np.cross(-delta, ray)), -delta @ ray))
+        parallax = math.degrees(math.atan2(np.linalg.norm(np.cross(current_ray, ray)), current_ray @ ray))
         angle = min((abs((azimuth - a + 180) % 360 - 180) for a in history), default=parallax)
         if np.linalg.norm(ray[:2]) < max(.2, abs(ray[2]) * .25):
             angle = 0.
-        if need == "front" and angle < 1e-5:
+        # Instance.coverage 只保留小数点后两位，舍入误差不能算作新视角。
+        if need == "front" and angle < .01:
             continue
         novelty = min(angle / 60., 1.)
         visible, separated = view["visibility_fraction"], view["separation_fraction"]

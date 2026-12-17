@@ -97,6 +97,39 @@ class ImageMappingTests(unittest.TestCase):
         self.assertTrue((m.instances[2].points[:, 1] < 0).all())
         self.assertTrue((m.instances[3].points[:, 1] > 0).all())
 
+    def test_foreground_occlusion_does_not_retire_or_refresh_background(self):
+        m = InstanceMap()
+        m.update(scene(wall(8)))
+        background = m.instances[1]
+        background.label = "wall"
+        original = background.points.copy()
+        depth = wall(8)
+        depth[:, 12:20] = wall(4)[:, 12:20]
+        # A nearer vertical strip cuts the same wall into disconnected visible pieces.
+        self.assertEqual(m.update(scene(depth, stamp=2)), [{"kind": "new", "id": 2}])
+        self.assertEqual(m.update(scene(depth, stamp=3)), [])
+        self.assertFalse(m.observed_now(1))
+        self.assertTrue(m.observed_now(2))
+        self.assertEqual(background.observations, 1)
+        np.testing.assert_array_equal(background.points, original)
+        self.assertEqual(m.update(scene(wall(8), stamp=4)), [])
+        self.assertTrue(m.observed_now(1))
+        self.assertEqual(m.instances[1].label, "wall")
+        self.assertEqual(background.observations, 2)
+
+    def test_visible_boundary_still_splits_with_a_nearby_occluder(self):
+        # Same appearance on both sides. A mask boundary persists below the occluder.
+        mask = np.zeros((128, 128), bool)
+        mask[:, :64] = True
+        mask[:64, 48:80] = False  # Keep the foreground strip as one shared mask.
+        m = InstanceMap(segmenter=Mock(side_effect=[[], [mask]]))
+        m.update(scene(wall(8)))
+        depth = wall(8)
+        depth[:16, 12:20] = wall(4)[:16, 12:20]
+        changes = m.update(scene(depth, stamp=2))
+        self.assertIn(dict(kind="split", id=1, children=[2, 3]), changes)
+        self.assertNotIn(1, m.instances)
+
     def test_small_new_region_can_split_a_large_track(self):
         m = InstanceMap()
         m.update(scene(wall()))
