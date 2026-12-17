@@ -22,11 +22,16 @@ def request_stop(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('check','prepare','run','resume','stop','refresh-source'))
+    parser.add_argument('action', choices=('check','prepare','run','resume','stop','refresh-source',
+                                          'image-check','image-prepare','image-run'))
     parser.add_argument('--config', type=Path)
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     try:
+        if args.action.startswith('image-'):
+            from .image_goal import command
+            print(json.dumps(command(args.action, args.config, args.output), ensure_ascii=False, indent=2))
+            return
         if args.action == 'refresh-source':
             if args.config is not None or args.output is not None:
                 parser.error('refresh-source只更新当前源码仓库，不接受--config或--output')

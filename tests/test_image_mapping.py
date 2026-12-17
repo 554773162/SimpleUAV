@@ -20,8 +20,19 @@ def scene(depth, image=None, xyz=(0, 0, 0), stamp=1, q=(0, 0, 0, 1)):
     return Observation(pos, {"front": View(data.getvalue(), depth, pos, np.array(q), 90., stamp)})
 
 
-def wall(x=4.0):
-    return x / camera_rays(32, 32, 90)[..., 0]
+def wall(x=4.0, size=32):
+    return x / camera_rays(size, size, 90)[..., 0]
+
+
+def patch_frame(size, stamp, patch=None, offset=0.):
+    image = Image.new("RGB", (128, 128), "grey")
+    if patch is not None:
+        image.paste("red", patch)
+    frame = scene(wall(3.6, size), image, xyz=(0, offset, 0), stamp=stamp)
+    data = BytesIO()
+    image.save(data, "JPEG", quality=95)
+    frame.views["front"].rgb = data.getvalue()
+    return frame
 
 
 class ImageMappingTests(unittest.TestCase):
@@ -96,6 +107,28 @@ class ImageMappingTests(unittest.TestCase):
         self.assertNotIn(1, m.instances)
         self.assertLess(m.instances[3].extent[1], 1)
         self.assertEqual(m.update(scene(wall(), image, stamp=3)), [])
+
+    def test_sparse_parent_votes_split_high_resolution_foreground(self):
+        for size, radius in ((64, 16), (192, 16), (192, 8)):
+            with self.subTest(size=size, radius=radius):
+                m = InstanceMap()
+                m.update(patch_frame(size, 1))
+                patch = (64-radius, 64-radius, 64+radius, 64+radius)
+                changes = m.update(patch_frame(size, 2, patch))
+                self.assertIn(dict(kind="split", id=1, children=[2, 3]), changes)
+                self.assertNotIn(1, m.instances)
+                # The replacement background must not retain samples inside the new foreground.
+                distance = np.max(np.abs(m.instances[2].points[:, 1:]), axis=1)
+                self.assertGreater(distance.min(), 3.6*radius/64 - .01)
+                self.assertEqual(m.update(patch_frame(size, 3, patch)), [])
+
+    def test_grazing_overlap_adds_a_candidate_without_retiring_parent(self):
+        m = InstanceMap()
+        m.update(patch_frame(64, 1))
+        # The old surface now overlaps only 4 of the foreground's 16 columns.
+        changes = m.update(patch_frame(64, 2, (64, 48, 96, 80), offset=3.15))
+        self.assertFalse(any(event["kind"] == "split" for event in changes))
+        self.assertEqual(set(m.instances), {1, 2})
 
     def test_external_masks_are_resampled_without_target_input(self):
         def segment(rgb):

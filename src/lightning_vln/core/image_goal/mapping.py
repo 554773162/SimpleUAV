@@ -27,7 +27,9 @@ def sam_segmenter(checkpoint: str, model_type="vit_b", device="cuda"):
 def _regions(view, image, valid, segmenter):
     """四邻域图。可选分割器给出全图掩码，深度跳变始终截断连通性。"""
     h, w = valid.shape
-    color = np.asarray(image.resize((w, h), Image.Resampling.BILINEAR), dtype=np.int16)
+    # 放大时不在物体边缘插入颜色过渡带，避免破坏连通区域之间的边界。
+    mode = Image.Resampling.NEAREST if w > image.width or h > image.height else Image.Resampling.BILINEAR
+    color = np.asarray(image.resize((w, h), mode), dtype=np.int16)
     depth = np.where(valid, view.depth, 0)
     labels = np.zeros((h, w), np.int32)
     if segmenter is not None:
@@ -163,8 +165,30 @@ def _overlap(view, labels, items, count):
     u, v = u[inside], v[inside]
     d = np.linalg.norm(local[front][inside], axis=1)
     visible = (labels[v, u] >= 0) & (np.abs(view.depth[v, u] - d) <= np.maximum(.15, .03*d))
-    pairs = owner[front][inside][visible] * count + labels[v, u][visible]
-    return np.bincount(pairs, minlength=len(items)*count).reshape(len(items), count)
+    # 一个 ID 在同一像素至多投一票，多帧点云重叠不能增加独立支撑数。
+    pixel = v[visible] * w + u[visible]
+    indices = np.unique(owner[front][inside][visible] * (w*h) + pixel)
+    tracks, pixel = np.divmod(indices, w*h)
+    pairs = tracks * count + labels.ravel()[pixel]
+    votes = np.bincount(pairs, minlength=len(items)*count).reshape(len(items), count)
+
+    # 地图每个 ID 最多保留 512 点。用当前可见投影的采样密度估算小区域的
+    # 应得票数，并要求投影点覆盖小区域的内部，防止边缘擦过引发错误分裂。
+    def spans(group, size):
+        area = np.ones(size, dtype=int)
+        for coord in np.divmod(pixel, w):
+            lo, hi = np.full(size, max(h, w)), np.full(size, -1)
+            np.minimum.at(lo, group, coord)
+            np.maximum.at(hi, group, coord)
+            area *= np.maximum(hi - lo + 1, 1)
+        return area
+
+    density = votes.sum(axis=1) / spans(tracks, len(items))
+    areas = np.bincount(labels[labels >= 0], minlength=count)
+    expected = density[:, None] * areas
+    spread = spans(pairs, votes.size).reshape(votes.shape)
+    supported = (votes >= .5 * expected) & (spread >= .35 * areas)
+    return votes, supported
 
 
 def _scores(votes, items, proposals, phys_bias=.3):
@@ -217,13 +241,11 @@ class InstanceMap:
         matches = {}
         splits = {}
         if items:
-            votes = _overlap(view, labels, items, len(proposals))
+            votes, supported = _overlap(view, labels, items, len(proposals))
             scores = _scores(votes, items, proposals)
             # 子掩码可能只占旧大实体的一小部分，分别检查双向支撑。
-            sizes = np.array([len(p.points) for p in proposals])
             for k, (obj, row) in enumerate(zip(items, votes)):
-                children = np.flatnonzero((row >= 4) & ((row >= .12 * len(obj.points)) |
-                                                         (row >= .35 * sizes)))
+                children = np.flatnonzero((row >= 4) & ((row >= .12 * len(obj.points)) | supported[k]))
                 if len(children) >= 2:
                     splits[obj.id] = children
                     del self.instances[obj.id]

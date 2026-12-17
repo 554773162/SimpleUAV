@@ -96,7 +96,7 @@ class VLM:
         return self._query(messages, SCHEMA, parse_decision, iteration, "navigation", PROMPT_VERSION)
 
     def _query(self, messages, schema, parser, iteration, phase, prompt_version):
-        if self.goal_image is not None:
+        if self.goal_image is not None and not phase.startswith("image_goal_"):
             messages = [messages[0], {"role": "user", "content": [
                 {"type": "text", "text": "以下是任务给定的目标参考图，不是无人机当前视图。寻找其中的同一物体实例。"},
                 image_content(self.goal_image)]}] + messages[1:]
@@ -131,6 +131,8 @@ class VLM:
                           "目标核查没有候选可返回空列表；导航没有目标须选探索区域。框必须非空，view与对应图片一致。")
                 prefix = ("根据同一组当前四图重新输出完整JSON；" if prompt_version == PROMPT_VERSION else
                           "根据同一组当前四图和schema重新输出完整JSON；")
+                if phase.startswith("image_goal_"):
+                    prefix, repair = "按本阶段可用动作和参数重试。", "仅输出符合 schema 的 JSON。"
                 body["messages"] = messages + [
                     {"role": "assistant", "content": choice["message"]["content"]},
                     {"role": "user", "content": f"输出校验失败：{error}。" + prefix + repair}]

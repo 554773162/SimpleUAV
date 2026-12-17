@@ -75,7 +75,8 @@ def repeats_failed_direction(start, goal, avoided) -> bool:
 
 
 def move_straight(world, goal: np.ndarray, limits: Limits, log_path: Path | TextIO,
-                  trajectory_path: Path | TextIO | None = None, *, blind_up: bool = False) -> dict:
+                  trajectory_path: Path | TextIO | None = None, *, blind_up: bool = False,
+                  on_observation=None) -> dict:
     started = time.monotonic()
     distance = 0.0
     previous = world.position()
@@ -94,12 +95,14 @@ def move_straight(world, goal: np.ndarray, limits: Limits, log_path: Path | Text
             if world.collided():
                 status = "collision"
                 break
-            observation = world.observe(with_rgb=False)
+            observation = world.observe(with_rgb=on_observation is not None)
             sample("control_observation", observation.position)
             observed_at = time.monotonic()
             if getattr(world, "last_observe", {}).get("collision", False):
                 status = "collision"
                 break
+            if on_observation is not None:
+                on_observation(observation)
             # 控制器惯性和取图期间也可能有位移，不能只累加命令返回瞬间的距离。
             distance += float(np.linalg.norm(observation.position-previous))
             previous = observation.position
@@ -178,6 +181,7 @@ class NavigationHooks:
     initial_decision: dict = field(default_factory=dict)
     initial_success: str = ""
     validate_decision: object = None
+    execute_decision: object = None
     invalid_action_errors: tuple = ()
     invalid_action_status: str = "invalid_decision_or_depth"
     after_execution: object = None
@@ -263,18 +267,19 @@ def _run_agent(world, model, instruction, output, limits, motion, trajectory_pat
             decision = bind_motion(decision, context.current_motion_options)
             if hooks.validate_decision is not None:
                 decision = hooks.validate_decision(decision)
-            if decision.action in ("approach", "stop"):
-                point = ground_bbox(observation.views[decision.view], decision.bbox)
-            elif decision.action == "horizontal_explore":
-                goal = horizontal_goal(observation.views[decision.view], decision.bbox,
-                                       observation.position, limits.max_step_len)
-            elif decision.action == "vertical_explore":
-                if decision.vertical_direction not in ("up", "down"):
-                    raise ValueError("垂直探索必须指定 up/down")
-                goal = observation.position + np.array([0., 0.,
-                    -limits.max_step_len if decision.vertical_direction == "up" else limits.max_step_len])
-            else:
-                raise ValueError("未知动作")
+            if hooks.execute_decision is None:
+                if decision.action in ("approach", "stop"):
+                    point = ground_bbox(observation.views[decision.view], decision.bbox)
+                elif decision.action == "horizontal_explore":
+                    goal = horizontal_goal(observation.views[decision.view], decision.bbox,
+                                           observation.position, limits.max_step_len)
+                elif decision.action == "vertical_explore":
+                    if decision.vertical_direction not in ("up", "down"):
+                        raise ValueError("垂直探索必须指定 up/down")
+                    goal = observation.position + np.array([0., 0.,
+                        -limits.max_step_len if decision.vertical_direction == "up" else limits.max_step_len])
+                else:
+                    raise ValueError("未知动作")
         except hooks.invalid_action_errors as error:
             feedback = {"status": hooks.invalid_action_status, "error": str(error),
                         "position_ned_m": world.position().tolist()}
@@ -284,7 +289,10 @@ def _run_agent(world, model, instruction, output, limits, motion, trajectory_pat
         request_seconds = time.monotonic()-request_started
         if world.collided():
             feedback = {"status": "collision", "position_ned_m": world.position().tolist()}
-        if not feedback:
+        if not feedback and hooks.execute_decision is not None:
+            feedback = hooks.execute_decision(world, observation, decision, limits, motion, trajectory_path)
+            travelled += feedback.get("travel_m", 0)
+        elif not feedback:
             target_distance = float(np.linalg.norm(point-world.position())) if point is not None else None
             if decision.action == "stop":
                 accepted = target_distance <= limits.stop_distance

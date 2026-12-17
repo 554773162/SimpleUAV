@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "benchmark": "uavon-image-goal",
+  "scene": "NYC_test",
+  "dataset": "./tasks.json",
+  "model": "qwen3vl8b",
+  "base_url": "http://127.0.0.1:8000/v1",
+  "airsim_host": "127.0.0.1",
+  "airsim_port": 30100,
+  "vehicle": "Drone_1",
+  "decisions": 100,
+  "alignment_budget": 6,
+  "verification_budget": 3,
+  "min_baseline_deg": 25.0,
+  "ref_fov": null,
+  "sam_checkpoint": null,
+  "sam_device": "cuda"
+}
