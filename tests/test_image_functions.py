@@ -109,16 +109,49 @@ class FunctionTests(unittest.TestCase):
             reply = tools.invoke(self.model, "identify", 0, tools.IDENTIFY, fields, {}, [])
         self.assertEqual((reply["id"], reply["appearance"], reply["ownership"]), (0, "unknown", "unknown"))
 
+    def test_layout_reports_only_image_extents_and_comparable_axes(self):
+        report = layout("match_view")
+        report["ref_elements"][0]["ref_bbox"] = [320, 200, 710, 590]
+        report["ref_elements"][1]["ref_bbox"] = [50, 100, 300, 600]
+        report["observed_element_camera_map"][0]["scale_axis"] = "height"
+        report["observed_element_camera_map"][1]["scale_axis"] = "width"
+        for mode in ("json_schema", "function_calling"):
+            self.model.image_goal_tool_mode = mode
+            for sample in (report, layout("match_view")):
+                with self.subTest(mode=mode, sample=sample):
+                    reply = (answer("report_layout", sample) if mode == "function_calling" else
+                             dict(choices=[dict(finish_reason="stop", message=dict(content=json.dumps(sample)))]))
+                    with patch.object(self.model, "_http_json", return_value=reply) as http:
+                        received = tools.invoke(self.model, "layout", 0, tools.LAYOUT, tools.layout_args(), {}, [])
+                    self.assertEqual(received, sample)
+                    body = json.loads(http.call_args.args[0].data)
+                    schema = (body["tools"][0]["function"]["parameters"] if mode == "function_calling" else
+                              body["response_format"]["json_schema"]["schema"])
+                    items = schema["properties"]
+                    ref = items["ref_elements"]["items"]
+                    live = items["observed_element_camera_map"]["items"]
+                    self.assertIn("ref_bbox", ref["required"])
+                    self.assertIn("scale_axis", live["required"])
+                    self.assertEqual(ref["properties"]["ref_bbox"], live["properties"]["bbox"])
+                    self.assertEqual(set(live["properties"]["scale_axis"]["enum"]), {"height", "width", "none"})
+
     def test_layout_must_cover_multiple_distinct_elements_before_any_action(self):
         world = StationaryWorld()
         world.prepare(np.zeros(3), None)
         valid = layout()
         first, second = valid["observed_element_camera_map"]
+        foreground, background = valid["ref_elements"]
         invalid = [
             dict(valid, ref_elements=valid["ref_elements"][:1], observed_element_camera_map=[first]),
             dict(valid, observed_element_camera_map=[first, first]),
             dict(valid, observed_element_camera_map=[first, dict(second, cameras=["rear"])]),
             dict(valid, observed_element_camera_map=[first, dict(second, bbox=[900, 0, 100, 200])]),
+            dict(valid, observed_element_camera_map=[first, dict(second, scale_axis="depth")]),
+            dict(valid, observed_element_camera_map=[first, dict(second, distance_m=12)]),
+            dict(valid, observed_element_camera_map=[first, {k: v for k, v in second.items() if k != "scale_axis"}]),
+            dict(valid, ref_elements=[foreground, {k: v for k, v in background.items() if k != "ref_bbox"}]),
+            *(dict(valid, ref_elements=[dict(foreground, ref_bbox=box), background])
+              for box in ([0, 0, 1], [0, 0, 9, 0], [9, 0, 2, 2], [0, 0, 1, 1001], [True, 0, 9, 9])),
             dict(valid, scene_shared=True),
         ]
         for mode in ("json_schema", "function_calling"):
@@ -156,7 +189,7 @@ class FunctionTests(unittest.TestCase):
                 if "report_layout" in functions:
                     self.assertEqual(set(functions), {"report_layout"})
                     return answer("report_layout", report)
-                self.assertEqual(set(functions), {"match_view"})
+                self.assertEqual(set(functions), {"match_view", "scan"})
                 allowed = functions["match_view"]["properties"]["waypoint_id"]["enum"]
                 self.assertEqual(allowed, state["marks"]["match_view"])
                 return answer("match_view", dict(waypoint_id=allowed[0], reason="restore context"))
@@ -165,7 +198,7 @@ class FunctionTests(unittest.TestCase):
                 result = report
             else:
                 self.assertEqual(schema["name"], "image_goal_scene")
-                self.assertEqual(schema["schema"]["properties"]["action"]["enum"], ["match_view"])
+                self.assertEqual(schema["schema"]["properties"]["action"]["enum"], ["match_view", "scan"])
                 result = dict(action="match_view", waypoint_id=state["marks"]["match_view"][0],
                               reason="restore context")
             return dict(choices=[dict(finish_reason="stop", message=dict(content=json.dumps(result)))])

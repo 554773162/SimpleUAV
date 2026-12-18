@@ -3,10 +3,11 @@ from collections import deque
 
 import numpy as np
 
-from .framing import landmark_point
+from .framing import landmark_center, landmark_point
+from .scale import estimate_scale
 
 
-def compare_layout(layout, obs):
+def compare_layout(layout, obs, ref_size, ref_fov):
     """单项对应可共视。多路各见一部分，不等于任何一路真正恢复了原构图。"""
     observations = [r for r in layout["observed_element_camera_map"] if r["cameras"]]
     cameras = [set(r["cameras"]) for r in observations]
@@ -21,14 +22,32 @@ def compare_layout(layout, obs):
     evidence = dict(scene_shared=bool(cameras), fragmented=fragmented,
                     can_align=aligned, shared_view=view, camera_counts=counts,
                     common_cameras=sorted(common))
-    # 以当前选定相机的可测地标为优先参照，找不到有效深度时不虚构距离。
+    # 同名匹配，不依赖数组顺序。优先选指定相机中具备可比跨度的参照。
+    refs = {r["name"]: r["ref_bbox"] for r in layout["ref_elements"]}
+    fallback = None
+    reason = "no_measurable_landmark"
     for row in sorted(observations, key=lambda item: item["cameras"][0] != view):
-        if row["bbox"]:
-            point = landmark_point(obs, row["cameras"][0], row["bbox"])
-            if point is not None:
+        if not row["bbox"]:
+            continue
+        camera = row["cameras"][0]
+        if camera not in obs.views:
+            continue
+        point = landmark_center(obs.views[camera], row["bbox"])
+        why = "missing_center_depth"
+        if point is not None:
+            scale, why = estimate_scale(obs, point, row, refs[row["name"]], ref_size, ref_fov,
+                                        layout["relative_azimuth_and_scale"], fragmented)
+            if scale is not None:
                 evidence["framing_landmark"] = row["name"]
-                return evidence, point
-    return evidence, None
+                return evidence, point, scale
+        if fallback is None:
+            # 中心无效时仍可使用原有前景测距作定性绕行参照，不拿别处的深度估计尺度。
+            fallback = landmark_point(obs, camera, row["bbox"])
+            if fallback is not None:
+                evidence["framing_landmark"] = row["name"]
+                reason = why
+    evidence["scale_fallback"] = reason
+    return evidence, fallback, None
 
 
 class SceneMemory:
@@ -39,6 +58,7 @@ class SceneMemory:
         self.trail = deque(maxlen=32)
         self.distributions = deque(maxlen=4)
         self.anchor = None
+        self.scan_position = None
         self.search_steps = self.stalled = self.turns = self.invalid = 0
 
     def remember(self, step, obs, status):
@@ -46,7 +66,7 @@ class SceneMemory:
         if not self.trail or np.linalg.norm(obs.position - self.trail[-1]) > .05:
             self.trail.append(obs.position.copy())
         self.invalid = self.invalid + 1 if status == "invalid_decision_or_depth" else 0
-        if status in ("reached", "initial"):
+        if status in ("reached", "initial", "scan_turned"):
             self.stalled = self.turns = 0
         else:
             self.stalled += 1

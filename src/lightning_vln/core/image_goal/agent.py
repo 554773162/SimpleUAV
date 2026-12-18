@@ -1,8 +1,11 @@
 """双门控 Image-Goal 策略，使用 SimpleUAV 的回合循环、模拟器及运动保护。"""
 from collections import deque
+from dataclasses import asdict
+from io import BytesIO
 import json
 
 import numpy as np
+from PIL import Image
 
 from lightning_vln.core.agent import NavigationHooks, run_agent, write_jsonl
 from lightning_vln.core.motion_options import repeated_direction
@@ -15,7 +18,8 @@ from .execution import Action, flight
 from .framing import framing_options
 from .mapping import InstanceMap
 from .marks import render_marks
-from .recovery import recovery_options, turn_for_visibility
+from .recovery import recovery_options, scan_heading, turn_for_scan, turn_for_visibility
+from .scale_projection import projected_scale_changes
 from .scene import SceneMemory, compare_layout
 from .variants import method
 from .waypoints import observation_waypoints
@@ -47,6 +51,8 @@ class ImageGoalPolicy:
         self.variant, self.method = variant, method(variant)
         self.first_binding = None
         self.ref_fov = ref_fov
+        self.ref_size = None
+        self.scan = None
         self.alignment_budget, self.verification_budget = alignment_budget, verification_budget
         self.memory = SceneMemory(scene_window)
         self.search_budget = search_budget
@@ -126,14 +132,15 @@ class ImageGoalPolicy:
         self._start_mapping()
         self.memory.frames.clear()
 
-    def _scene_options(self, relation, fragmented, can_align):
+    def _scene_options(self, relation, fragmented, can_align, scale):
         memory = self.memory
         shared = self.best is not None
         action = "match_view" if shared else "explore"
 
         def propose():
             if shared:
-                return framing_options(self.obs, memory.anchor, self.limits, self.failed, relation, fragmented)
+                return framing_options(self.obs, memory.anchor, self.limits, self.failed, relation, fragmented,
+                                       target_radius_m=scale.target_radius_m if scale is not None else None)
             return travel_options(self.obs, self.limits, self.failed, action)
 
         photos, visible = self._mark(propose())
@@ -157,10 +164,17 @@ class ImageGoalPolicy:
         history = memory.photos(self.best)
         report = self._call("layout", tools.LAYOUT, tools.layout_args(),
                             dict(recent_camera_counts=list(memory.distributions)), history)
-        evidence, anchor = compare_layout(report, self.obs)
+        if self.ref_size is None:
+            with Image.open(BytesIO(self.reference)) as ref:
+                self.ref_size = ref.size
+        evidence, anchor, scale = compare_layout(report, self.obs, self.ref_size, self.ref_fov)
         self.log("scene_evidence", **evidence)
         memory.distributions.append(dict(step=self.step, counts=evidence["camera_counts"]))
         if evidence["scene_shared"]:
+            if scale is not None:
+                self.log("reference_scale", status="estimated", **asdict(scale))
+            else:
+                self.log("reference_scale", status="unavailable", reason=evidence["scale_fallback"])
             if not self.method.late_mapping:
                 self._start_mapping()
             candidate = self.obs.views[evidence["shared_view"]]
@@ -177,7 +191,7 @@ class ImageGoalPolicy:
             photos, visible, action, trigger = None, {}, "match_view", None
         else:
             photos, visible, action, trigger = self._scene_options(
-                report["relative_azimuth_and_scale"], evidence["fragmented"], can_align)
+                report["relative_azimuth_and_scale"], evidence["fragmented"], can_align, scale)
         # 转身后至少给新画面一次选点机会，旧停滞计数不能覆盖刚恢复的通道。
         if not can_align and (not visible or memory.stalled >= 4 + 2 * memory.turns):
             if memory.turns >= 2:
@@ -191,9 +205,24 @@ class ImageGoalPolicy:
 
         marks = {action: list(visible)} if visible else {}
         effects = {key: dict(kind=item["kind"], effect=item["effect"]) for key, item in visible.items()}
+        if scale is not None and self.mapping:
+            changes = projected_scale_changes(self.map, self.obs, scale.camera, scale.bbox,
+                                               scale.axis, anchor, list(visible.values()))
+            for key, ratio in changes.items():
+                effects[key]["projected_size"] = scale.projected_size(ratio)
+            if changes:
+                self.log("scale_projection", span_ratios=changes)
+
+        # 原地扫描不更改相机位置，不使用平移 Mark，也不替代调整距离的动作。
+        self.scan = None
+        if not can_align and (memory.scan_position is None or
+                              np.linalg.norm(self.obs.position - memory.scan_position) > self.limits.arrival):
+            self.scan = scan_heading(self.obs, report)
         data = dict(**evidence, layout=report, mapping=self.mapping, match_steps=self.align_steps,
+                    scale_hint=scale.hint() if scale else dict(status="unavailable"),
+                    scan_purpose=self.scan[1] if self.scan else None,
                     recovery=trigger, marks=marks, mark_effects=effects)
-        response = self._call("scene", tools.SCENE, tools.scene_args(marks, can_align),
+        response = self._call("scene", tools.SCENE, tools.scene_args(marks, can_align, self.scan is not None),
                               data, history, photos=photos)
         if response["action"] == "align":
             return self._finish_scene(self.obs.views[report["view"]])
@@ -201,6 +230,8 @@ class ImageGoalPolicy:
             self.align_steps += 1
         else:
             memory.search_steps += 1
+        if response["action"] == "scan":
+            return Action("scan", response["reason"])
         return self._move(response, visible, None)
 
     def _regions(self, retry_pose):
@@ -457,6 +488,12 @@ class ImageGoalPolicy:
             self.changes.clear()
 
     def execute(self, world, obs, decision, limits, motion, trajectory):
+        if decision.action == "scan":
+            self.memory.scan_position = obs.position.copy()
+            heading, purpose = self.scan
+            self.scan = None
+            self.log("scan", purpose=purpose)
+            return turn_for_scan(world, obs, heading, purpose, trajectory)
         if decision.action == "recovery_turn":
             return turn_for_visibility(world, obs, self.memory.trail, trajectory)
         if decision.action == "scene_stalled":

@@ -1,4 +1,4 @@
-"""整图取景受阻时，从真实来路和当前实拍视锥生成脱困候选。"""
+"""整图导航的原地取景与受阻脱困。"""
 import numpy as np
 
 from lightning_vln.core.agent import hold_after_motion, write_jsonl
@@ -76,15 +76,51 @@ def _turn_direction(obs, trail):
     return -forward, "rear"
 
 
-def turn_for_visibility(world, obs, trail, trajectory):
-    """无可见平移航点时只原地转向并制动，下一轮重取四路观测。"""
-    direction, toward = _turn_direction(obs, trail)
+def scan_heading(obs, layout) -> tuple[np.ndarray, str]:
+    """用框的水平角范围尝试同框，否则查看机后。是否真正同框由下轮实拍判断。"""
+    rear = _turn_direction(obs, [])
+    rows = [row for row in layout["observed_element_camera_map"] if row["cameras"]]
+    if len({row["name"] for row in rows}) < 2:
+        return rear
+    bearings = []
+    for row in rows:
+        name = row["cameras"][0]
+        if not row["bbox"] or name == "down" or name not in obs.views:
+            return rear
+        view = obs.views[name]
+        h, w = view.depth.shape
+        x0, y0, x1, y1 = row["bbox"]
+        scale = np.tan(np.deg2rad(view.fov / 2))
+        matrix = rotation(view.quaternion)
+        for x in (x0, x1):
+            for y in (y0, y1):
+                north, east, _ = matrix @ [1., (x / 500 - 1) * scale, (y / 500 - 1) * scale * h / w]
+                if np.hypot(north, east) < 1e-6:
+                    return rear
+                bearings.append(np.arctan2(east, north))
+
+    # 去掉圆周上最大的空隙，剩余的最短覆盖弧允许跨越 ±180°。
+    angles = np.sort(bearings)
+    gaps = np.diff(np.r_[angles, angles[0] + 2 * np.pi])
+    gap = int(np.argmax(gaps))
+    span = 2 * np.pi - gaps[gap]
+    if span > np.deg2rad(obs.views["front"].fov):
+        return rear
+    center = angles[gap] - span / 2
+    heading = np.array([np.cos(center), np.sin(center), 0.])
+    # 沿用 AirSimWorld.face 的 5° 转向精度，不重复申请已满足的朝向。
+    if heading @ (-rear[0]) >= np.cos(np.deg2rad(5.)):
+        return rear
+    return heading, "joint_frame"
+
+
+def _turn(world, direction, toward, trajectory, success):
     start = world.position().copy()
     try:
         if world.collided():
             status = "collision"
         else:
-            status = "recovery_turned" if world.face(start + direction) else "yaw_not_reached"
+            status = success if world.face(start + direction) else "yaw_not_reached"
         after_yaw = world.position().copy()
         if trajectory is not None:
             write_jsonl(trajectory, dict(event="after_yaw", position_ned_m=after_yaw.tolist()))
@@ -97,3 +133,14 @@ def turn_for_visibility(world, obs, trail, trajectory):
         write_jsonl(trajectory, dict(event="after_braking", position_ned_m=end.tolist()))
     drift = np.linalg.norm(after_yaw - start) + np.linalg.norm(end - after_yaw)
     return dict(status=status, position_ned_m=end.tolist(), travel_m=float(drift), turn_toward=toward)
+
+
+def turn_for_scan(world, obs, heading, purpose, trajectory):
+    """主动扫描只调整水平朝向，下一轮重新获取四路观测。"""
+    return _turn(world, heading, purpose, trajectory, "scan_turned")
+
+
+def turn_for_visibility(world, obs, trail, trajectory):
+    """无可见平移航点时只原地转向并制动，下一轮重取四路观测。"""
+    direction, toward = _turn_direction(obs, trail)
+    return _turn(world, direction, toward, trajectory, "recovery_turned")

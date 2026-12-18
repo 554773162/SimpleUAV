@@ -6,13 +6,17 @@ import json
 from lightning_vln.core.context import image_content
 
 
-VERSION = "image_goal_framing_v5"
+VERSION = "image_goal_framing_v6"
 LAYOUT = """只比较完整取景。先看原始参考照片，再核对当前前、左、右、下四幅未标记实拍。
 ref_elements 列出参考图中 2 至 4 个不同空间参照，可包括前方小结构、道路、地平线或背景建筑。
-按可见边界区分相互重叠的区域，分别填写 name、景深层 layer、横向位置 side。不要添加看不见的物体。
+按可见边界区分相互重叠的区域，分别填写 name、景深层 layer、横向位置 side 和原始参考照片中的 ref_bbox。
+只框出实际可见的参照，不补全被遮部分。ref_bbox 和现场 bbox 分别按各自画面归一化为 0–1000 的 xyxy，难以框定填 []。
 observed_element_camera_map 逐项复用 name。仅有当前实拍支持同一处地标时才列出 cameras，列举所有能确认的相机。
 角度不同、仅见侧面或顶部也可确认地标。单纯同类或历史照片中出现不算。evidence 给出具体可见依据。
-bbox 是 cameras 首个相机中的 0–1000 xyxy 框，难以框定用 []。未看到或不确定时 cameras 和 bbox 均填 []。
+bbox 来自 cameras 首个相机。未看到或不确定时 cameras 和 bbox 均填 []。
+逐项填写 scale_axis。只有两个框沿同一方向覆盖同一段完整物理边界、视角可比时才选 height 或 width，优先高度。
+边界被裁切、遮挡、透视缩短明显、任一框缺失或跨度不确定时填 none。仍可报告已确认的地标对应。
+比较同一参照在两图中的成像占比，不估计米数、角度或评分。
 layout_comparison 比较参考图与当前画面的前后遮挡、相对方位、共同入镜范围，说明靠近或拉远将改变什么。
 relative_azimuth_and_scale 选 unseen（无对应）、too_far（过远）、side_or_above（侧方或上方）、
 too_close（过近，需恢复整体）、partial（局部对应）、aligned（同一实拍里布局、方位与遮挡顺序均吻合）。
@@ -21,6 +25,11 @@ view 填当前最有助于恢复构图的相机，prefer_current 表示它比此
 
 SCENE = """基于本轮分区对应、实拍图和标记的预期作用，决定如何恢复参考图的整体取景。
 尚无已确认参照时用 explore 寻找视野开阔的观察位置。已有参照后用 match_view，比较绕行和调节取景范围的效果。
+若 scale_hint.status 为 estimated，结合 direction 和 mark_effects 比较能同时恢复取景尺度与方位的标记。
+widen 表示拉远，closer 表示靠近，hold 表示维持尺度。若为 unavailable，依据可见布局和遮挡关系判断。
+mark_effects 中的 projected_size 是同方位虚拟投影的大小比较，不能保证到达后实际可见。
+可用 scan 时，无需移动即可重看。scan_purpose=joint_frame 表示尝试把分散参照转入前视图，rear 表示查看后方盲区。
+原地转向不会增大参照距离，过近时用 match_view 拉远。scan 的 waypoint_id 留空。
 若历史已共视但本轮暂时失去参照，继续用 match_view 恢复取景。以本轮 marks 为准。
 fragmented 表示已对应的要素分散在不同相机。优先比较能恢复同框的拉远、侧移或抬高位置。
 不要因单个结构相似就不断靠近。过远时可缩短距离，过近时考虑退出局部空间。恢复航点也只选当前可见编号。
@@ -107,35 +116,44 @@ def layout_args():
                                additionalProperties=False))
 
     cameras = choices(["front", "left", "right", "down"])
+    box = dict(type="array", items=dict(type="integer", minimum=0, maximum=1000), maxItems=4)
     return dict(
         ref_elements=objects(name=string(60), layer=choices(["foreground", "midground", "background"]),
-                             side=choices(["left", "center", "right"])),
+                             side=choices(["left", "center", "right"]), ref_bbox=box),
         observed_element_camera_map=objects(
             name=string(60), cameras=dict(type="array", items=cameras, maxItems=4),
-            bbox=dict(type="array", items=dict(type="integer", minimum=0, maximum=1000), maxItems=4),
+            bbox=box, scale_axis=choices(["height", "width", "none"]),
             evidence=string(160)),
         relative_azimuth_and_scale=choices(["unseen", "too_far", "side_or_above", "too_close", "partial", "aligned"]),
         layout_comparison=string(320), view=cameras, prefer_current={"type": "boolean"})
 
 
 def _validate_layout(obj):
-    refs = [r["name"].strip() for r in obj["ref_elements"]]
+    def check_box(box):
+        if box and (len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]):
+            raise ValueError("参考图和现场框均需非空的 xyxy 区域，无法框定时填空列表")
+
+    refs = [r["name"] for r in obj["ref_elements"]]
     rows = obj["observed_element_camera_map"]
-    if (not all(refs) or len(set(refs)) != len(refs) or len(rows) != len(refs)
+    if (not all(name.strip() and name == name.strip() for name in refs)
+            or len(set(refs)) != len(refs) or len(rows) != len(refs)
             or set(refs) != {row["name"] for row in rows}):
         raise ValueError("参考图需要不同的空间要素，每项对应一条同名的相机记录")
     if not obj["layout_comparison"].strip():
         raise ValueError("请对照实拍说明整体空间关系")
+    for item in obj["ref_elements"]:
+        check_box(item["ref_bbox"])
     for row in rows:
         views, box = row["cameras"], row["bbox"]
         if len(views) != len(set(views)) or (views and not row["evidence"].strip()):
             raise ValueError("已对应的相机不可重复，必须说明当前实拍证据")
-        if box and (not views or len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]):
+        check_box(box)
+        if box and not views:
             raise ValueError("框必须来自首个对应相机，无法框定时填空列表")
 
 
-def scene_args(marks, can_align):
-    actions = list(marks) + (["align"] if can_align else [])
+def scene_args(marks, can_align, can_scan=False):
+    actions = list(marks) + (["align"] if can_align else []) + (["scan"] if can_scan else [])
     ids = [key for group in marks.values() for key in group]
     return dict(action=choices(actions), waypoint_id=choices(["", *ids]), reason=string())
 

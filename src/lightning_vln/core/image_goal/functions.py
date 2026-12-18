@@ -11,6 +11,7 @@ _SPECS = {
                            "layout_comparison", "view", "prefer_current")),
     },
     "scene": {
+        "scan": ("原地转向尝试恢复同框或查看后方，下一轮获取新实拍。", ()),
         "explore": ("尚未共视，选择开阔方向寻找参照。", _MOVE),
         "match_view": ("围绕已确认的参照调整方位或取景范围。", _MOVE),
         "align": ("确认同一实拍中的完整布局与遮挡顺序。", ()),

@@ -117,8 +117,68 @@ class ImageGoalMetricsTests(unittest.TestCase):
         self.assertEqual(scene['shared_frames'], 0)
         self.assertEqual(scene['calibration_count'], 0)
         for field in ('scale_counts', 'fragmented_frames', 'first_shared_iteration', 'mapping_start_iteration',
+                      'reference_scale_estimates', 'reference_scale_unavailable', 'reference_scale_coverage',
+                      'reference_scale_directions', 'reference_scale_fallbacks', 'scan_turns',
                       'replayed_frames', 'alignment_iteration', 'recovery_turns', 'arrivals'):
             self.assertIsNone(scene[field])
+
+    def test_scale_coverage_pools_reports_not_episode_rates(self):
+        a = self.add(0, [])
+        b = self.add(1, [])
+        old = self.add(2, [])
+        log(a / 'tools.jsonl', [
+            dict(iteration=0, event='reference_scale', status='estimated', direction='widen'),
+            dict(iteration=1, event='reference_scale', status='estimated', direction='hold'),
+            dict(iteration=2, event='reference_scale', status='estimated', direction='closer'),
+            dict(iteration=3, event='reference_scale', status='unavailable', reason='missing_depth'),
+        ])
+        log(b / 'tools.jsonl', [
+            dict(iteration=0, event='reference_scale', status='unavailable', reason='missing_depth'),
+        ])
+        log(old / 'tools.jsonl', [
+            dict(iteration=0, event='layout', call=dict(relative_azimuth_and_scale='too_far')),
+        ])
+        report = review_results(self.results)
+        scenes = [row['scene_diagnostics'] for row in report['rows']]
+        self.assertEqual(scenes[0]['reference_scale_coverage'], .75)
+        self.assertEqual(scenes[1]['reference_scale_estimates'], 0)
+        self.assertEqual(scenes[1]['reference_scale_coverage'], 0.)
+        self.assertIsNone(scenes[2]['reference_scale_coverage'])
+        totals = report['metrics']['scene_diagnostics']
+        self.assertEqual(totals['scale_counts'], dict(too_far=1))
+        self.assertEqual(totals['reference_scale_directions'], dict(widen=1, hold=1, closer=1))
+        self.assertEqual(totals['reference_scale_fallbacks'], dict(missing_depth=2))
+        self.assertEqual(totals['reference_scale_estimates'], 3)
+        self.assertEqual(totals['reference_scale_unavailable'], 2)
+        self.assertAlmostEqual(totals['reference_scale_coverage'], .6)
+
+    def test_voluntary_scan_requires_both_choice_and_completed_yaw(self):
+        episode = self.add(0, [])
+        log(episode / 'tools.jsonl', [
+            dict(iteration=0, event='layout', call=dict(ref_elements=[dict(ref_bbox=[])])),
+            *[dict(iteration=i, event='scene', call=dict(action='scan')) for i in range(3)],
+            dict(iteration=3, event='recovery', trigger='few_marks'),
+        ])
+        log(episode / 'decisions.jsonl', [
+            dict(iteration=0, decision=dict(action='scan'), execution=dict(status='scan_turned')),
+            dict(iteration=1, decision=dict(action='scan'), execution=dict(status='yaw_not_reached')),
+            dict(iteration=2, decision=dict(action='scan'), execution=dict(status='collision')),
+            dict(iteration=3, decision=dict(action='recovery_turn'), execution=dict(status='recovery_turned')),
+        ])
+        report = review_results(self.results)
+        for scene in (report['rows'][0]['scene_diagnostics'], report['metrics']['scene_diagnostics']):
+            self.assertEqual(scene['choices']['scan'], 3)
+            self.assertEqual(scene['scan_turns'], 1)
+            self.assertEqual(scene['recovery_turns'], 1)
+            self.assertIsNone(scene['reference_scale_coverage'])
+        # 即使同一轮的执行器旋转成功，缺少对应的模型动作也不补记。
+        log(episode / 'tools.jsonl', [
+            dict(iteration=0, event='layout', call=dict(ref_elements=[dict(ref_bbox=[])])),
+            dict(iteration=0, event='scene', call=dict(action='explore')),
+        ])
+        scene = episode_diagnostics(episode)['scene_diagnostics']
+        self.assertEqual(scene['choices']['scan'], 0)
+        self.assertEqual(scene['scan_turns'], 0)
 
     def test_explicit_review_and_conditional_denominators(self):
         self.add(0, [1, 2, 2])

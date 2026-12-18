@@ -65,10 +65,10 @@ class StationaryWorld:
 
 def layout(action="align", shared=True, prefer=True):
     """独立于航点、实例 ID 和标注点的两要素取景报告。"""
-    elements = [dict(name="red patch", layer="foreground", side="center"),
-                dict(name="grey plane", layer="background", side="left")]
+    elements = [dict(name="red patch", layer="foreground", side="center", ref_bbox=[]),
+                dict(name="grey plane", layer="background", side="left", ref_bbox=[])]
     detections = [
-        dict(name=item["name"], cameras=["front"] if shared else [], bbox=box if shared else [],
+        dict(name=item["name"], cameras=["front"] if shared else [], bbox=box if shared else [], scale_axis="none",
              evidence=item["name"] + " in front camera" if shared else "not seen")
         for item, box in zip(elements, [[425, 425, 575, 575], [50, 100, 300, 700]])]
     relation = ("aligned" if action == "align" else "side_or_above") if shared else "unseen"

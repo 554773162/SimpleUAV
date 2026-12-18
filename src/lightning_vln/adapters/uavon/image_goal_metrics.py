@@ -15,6 +15,16 @@ def _records(path, digest):
                 yield json.loads(line)
 
 
+def _scale_coverage(directions, fallbacks):
+    """分母仅含实际记录的尺度估计与回退。跨回合先合并计数，再计算比例。"""
+    estimated = sum(directions.values()) if directions is not None else 0
+    unavailable = sum(fallbacks.values()) if fallbacks is not None else 0
+    total = estimated + unavailable
+    return dict(reference_scale_estimates=estimated if total else None,
+                reference_scale_unavailable=unavailable if total else None,
+                reference_scale_coverage=estimated / total if total else None)
+
+
 def _scene_diagnostics(events, outcomes, mapped_frames):
     """共视取判读字段，动作取工具调用，抵达必须另有同轮的执行记录。"""
     calls = [(e['iteration'], e['call']) for e in events if e['event'] == 'scene']
@@ -23,6 +33,9 @@ def _scene_diagnostics(events, outcomes, mapped_frames):
     shared = [e for e in evidence if e.get('scene_shared') is True]
     scales = Counter(e['call']['relative_azimuth_and_scale'] for e in events
                      if e['event'] == 'layout' and e['call'].get('relative_azimuth_and_scale'))
+    reports = [e for e in events if e['event'] == 'reference_scale']
+    directions = Counter(e['direction'] for e in reports if e['status'] == 'estimated')
+    fallbacks = Counter(e['reason'] for e in reports if e['status'] == 'unavailable')
     mapping = next((e for e in events if e['event'] == 'mapping_started'), {})
     alignment = next((e for e in events if e['event'] == 'alignment'), {})
     recovery = Counter(e['trigger'] for e in events
@@ -30,6 +43,12 @@ def _scene_diagnostics(events, outcomes, mapped_frames):
     if not events and not mapped_frames:
         return None
     choices = Counter(call['action'] for _, call in calls)
+    # 新版在尚未共视时也能主动转向。旧版只有脱困转向，不补报主动转向次数。
+    scans = {i for i, call in calls if call['action'] == 'scan'}
+    scan_enabled = bool(scans or reports or any(
+        'ref_bbox' in item for e in events if e['event'] == 'layout'
+        for item in e['call'].get('ref_elements', [])))
+    actions = ('explore', 'match_view', 'align', 'unresolved') + (('scan',) if scan_enabled else ())
     kinds = [(e['iteration'], e['call']['action'], e['mark_kind']) for e in events
              if e['event'] == 'scene' and e.get('mark_kind')]
     chosen_kinds = Counter(kind for _, _, kind in kinds)
@@ -44,8 +63,12 @@ def _scene_diagnostics(events, outcomes, mapped_frames):
                 alignment_iteration=alignment.get('iteration'), alignment_fallback=alignment.get('fallback'),
                 fragmented_frames=sum(e['fragmented'] is True for e in checks) if checks else None,
                 scale_counts=dict(scales) if scales else None,
-                choices={a: choices[a] for a in ('explore', 'match_view', 'align', 'unresolved')}
-                if calls or checks else None,
+                reference_scale_directions=dict(directions) if reports else None,
+                reference_scale_fallbacks=dict(fallbacks) if reports else None,
+                **_scale_coverage(directions, fallbacks),
+                choices={a: choices[a] for a in actions} if calls or checks else None,
+                scan_turns=sum(outcomes.get(i) == ('scan', 'scan_turned') for i in scans)
+                if outcomes and scan_enabled else None,
                 arrivals={a: arrivals[a] for a in ('explore', 'match_view')} if outcomes and (calls or checks) else None,
                 selected_mark_kinds=dict(chosen_kinds) if kinds or checks else None,
                 reached_mark_kinds=dict(reached_kinds) if outcomes and (kinds or checks) else None,
@@ -64,15 +87,17 @@ def _scene_totals(rows):
                   episodes_with_alignment=sum(s['alignment_iteration'] is not None for s in scenes),
                   fallback_episodes=sum(s['alignment_fallback'] is True for s in scenes))
     for field in ('shared_frames', 'mapped_frames', 'replayed_frames', 'fragmented_frames',
-                  'recovery_turns', 'calibration_count'):
-        values = [s[field] for s in scenes if s[field] is not None]
+                  'scan_turns', 'recovery_turns', 'calibration_count'):
+        values = [s[field] for s in scenes if s.get(field) is not None]
         result[field] = sum(values) if values else None
-    for field in ('choices', 'arrivals', 'recovery_triggers', 'scale_counts', 'selected_mark_kinds', 'reached_mark_kinds'):
-        values = [s[field] for s in scenes if s[field] is not None]
+    for field in ('choices', 'arrivals', 'recovery_triggers', 'scale_counts', 'selected_mark_kinds', 'reached_mark_kinds',
+                  'reference_scale_directions', 'reference_scale_fallbacks'):
+        values = [s[field] for s in scenes if s.get(field) is not None]
         counts = Counter()
         for value in values:
             counts.update(value)
         result[field] = dict(counts) if values else None
+    result.update(_scale_coverage(result['reference_scale_directions'], result['reference_scale_fallbacks']))
     return result
 
 
@@ -101,7 +126,8 @@ def _trace(directory, summary):
         if event['event'] == 'calibration':
             # 只做次数统计，避免整回合保留每版地图的投影区域。
             events.append(dict(event='calibration'))
-        elif event['event'] in ('layout', 'scene_evidence', 'scene', 'mapping_started', 'alignment', 'recovery'):
+        elif event['event'] in ('layout', 'scene_evidence', 'scene', 'mapping_started', 'alignment', 'recovery',
+                                'reference_scale'):
             events.append(event)
         if event['event'] == 'binding':
             if not bindings:
