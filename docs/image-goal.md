@@ -9,10 +9,11 @@ python -m pip install -r requirements/image-goal.txt
 PYTHONPATH=src:scripts:tests python -B -m unittest discover -s tests -p 'test_image*.py' -v
 ```
 
-可以先看三个回放。它们检验程序行为，不能用于估计模型准确率。
+可以先看四个回放。它们检验程序行为，不能用于估计模型准确率。
 
 - [原生工具调用](../tests/test_image_functions.py) 模拟模型选择地图查询、证据检查、局部描述和定位，检查调用 ID、工具返回值与停止门控。
 - [侧视核验](../tests/test_image_policy.py) 分别覆盖原地确认、主动侧移、航段中分裂、旧 ID 退役和再次拟停。
+- [完整对照](../tests/test_image_end_to_end.py) 在同一合成任务上跑通 11 组配置、结算与复核，检查对齐前短暂出现的实体能否保留到重判阶段。
 - [评分隔离](../tests/test_image_replay.py) 固定模型输出与观测，只改变离线标注点，检查评测是否影响模型输入。
 
 ## 1. 提供照片或任务清单
@@ -63,7 +64,7 @@ python scripts/experiment.py image-check --config configs/experiments/image-goal
 python scripts/experiment.py image-prepare --config configs/experiments/image-goal.local.json --output outputs/image-001
 ```
 
-两步均在 CPU 上校验源码、配置、任务身份与图片可读性。检查结果包含工具协议、OpenCV 是否可用和当前分割后端。离线检查不连接模型服务，无法确认其支持哪些调用协议。准备过程写入全新目录，冻结控制代码和配置，并对外部任务、图片和已配置的模型权重记录 SHA-256。运行前重新校验。外部模型服务与仿真场景的实际版本须由实验者记录，配置中的模型名不能保证服务端权重一致。
+两步均在 CPU 上校验源码、配置、任务身份与图片可读性。检查结果包含分阶段实际使用的传输协议 `transports`、OpenCV 是否可用和当前分割后端。离线检查不连接模型服务，无法确认其支持哪些调用协议。准备过程写入全新目录，冻结控制代码和配置，并对外部任务、图片和已配置的模型权重记录 SHA-256。运行前重新校验。外部模型服务与仿真场景的实际版本须由实验者记录，配置中的模型名不能保证服务端权重一致。
 
 ## 3. 启动仿真场景与模型服务
 
@@ -74,7 +75,7 @@ python scripts/experiment.py image-prepare --config configs/experiments/image-go
 | `function_calling`（示例配置） | `tools`、`tool_choice="required"`、`parallel_tool_calls=false`、严格的参数声明和带调用 ID 的 `tool_calls`。工具结果用 `role=tool` 回传 |
 | `json_schema`（省略字段时的默认值） | `response_format=json_schema`。返回单个动作对象，工具结果通过下一次输入的 `previous_result` 回传 |
 
-两种模式都要求一次只返回一个动作。服务拒绝指定协议时不会自动切换。更换协议后重新执行 `image-check` 和 `image-prepare`，使用新的输出目录。
+完整方法默认使用 `variant=full`。两种模式都要求一次只返回一个动作。服务拒绝指定协议时不会自动切换。更换协议后重新执行 `image-check` 和 `image-prepare`，使用新的输出目录。
 
 图片入口不会启动或终止这些外部服务。默认连接本机 30100 端口的 `Drone_1` 和 [本机模型接口](http://127.0.0.1:8000/v1)。如需鉴权，将密钥放入环境变量 `IMAGE_GOAL_API_KEY`，避免写进配置或提交记录。
 
@@ -123,8 +124,8 @@ python scripts/experiment.py image-run --output outputs/image-001
 一次高层决策允许先做最多四次查询或重判。查询不会飞行。工具通过调用 ID 回传结果，或在 JSON 模式用 `previous_result` 返回。模型自行决定下一步。
 
 - `query_map`、`map_changes` 读取当前地图及最近 64 条带帧号的变化，查询不会重复融合相机帧。
-- `inspect_evidence`、`describe`、`localize` 读取当前实例的证据、查看实拍裁剪并更新标签、查询空间关系。证据工具不发出动作建议。
-- `plan_observation(id)` 查询指定实例周围可见的观察标记。模型可以随后用 `observe` 移动。候选没有人工收益评分。默认 `verification_budget=3`，抵达观察位计次。耗尽后不再开放定向观察查询，仍可选择当前图中的动作。总决策上限默认为 100。
+- `inspect_evidence`、`describe`、`localize` 读取当前实例的证据、查看实拍裁剪并更新标签、查询空间关系。查询 `inspect_evidence(id)` 时还会返回该 ID 最近一次裁剪与最多三个不同机位的历史裁剪。证据工具不发出动作建议。
+- `plan_observation(id)` 查询指定实例周围可见的观察标记。模型可以随后用 `observe` 移动。候选没有人工收益评分。默认 `verification_budget=3`，抵达观察位计次。耗尽后关闭 `plan_observation` 与 `observe`，仍可进近、复核及申请停止。预算耗尽不能代替身份、距离或新帧核验。总决策上限默认为 100。
 - `recalibrate` 使用当前地图重新判读参考照片。识别阶段用 `bind`、`unresolved`、`defer`、`reject` 表达判断。导航中也可用 `defer` 暂缓当前绑定。
 
 [EviNav](https://openreview.net/pdf?id=PT2mFt0N68) 第 3.4、3.5 节和附录 C.3 区分支持、未知和明确矛盾，并将观察建议与证据分开。本项目对单图任务记录外观 `appearance` 和主体归属 `ownership`。当前未看清时可保留同一实例已有的外观支持，归属每次重新判断。分裂后的新 ID 独立积累证据。
@@ -143,7 +144,18 @@ python scripts/experiment.py image-run --output outputs/image-001
 
 示例路径使用 SAM 自动掩码。直接复用 ConceptGraphs 的嵌套掩码扣除代码，移植三维点云重叠、外观特征关联与跨帧融合。每个相机最多处理 32 个掩码，未覆盖区域保持未分配。本项目维护相机坐标转换、实例编号、遮挡与分裂。上游版本、许可和具体差异见[第三方说明](third-party.md)。
 
-整图对齐由模型判断。后续[参考图校准](../src/lightning_vln/core/image_goal/calibration.py)可以尝试 SIFT 与 PnP 重投影。配准不足时使用局部匹配支持的区域传递，或只标记对齐实拍帧，原图未知区域保持 `bbox=null`。几何配准成功不是进入实例导航的条件。
+整图对齐由模型判断。后续[参考图校准](../src/lightning_vln/core/image_goal/calibration.py)可以尝试 SIFT 与 PnP 重投影。配准不足时使用局部匹配支持的区域传递，或只标记对齐实拍帧，原图未知区域保持 `bbox=null`。全程允许视觉对齐后直接进入实例导航。
+
+每个 ID 从建图起就保存最近一次实拍裁剪和最多三张来自其他位置的不同裁剪。用相机位置分散采样限制存储量，分裂出的新 ID 独立积累证据。参考图重判时最多附加六张局部裁剪，优先呈现旧绑定、分裂子实体和当前被遮挡的实体。更换观察位置、靠近或在拟停位重看后，模型都能利用更新后的地图重新选择。
+
+| 区域证据 | 坐标和用途 |
+|---|---|
+| 参考图投影或区域传递 | `bbox` 对应参考图，`mode` 标明估计重投影或近似传递 |
+| 对齐实拍图 | `aligned_bbox` 对应实拍中介图，`bbox=null` 时不作参考图坐标使用 |
+| `live_only` | 即使配准成功也补入当前未投到参考图的实例，`camera` 和 `current_bbox` 对应现场相机 |
+| `history_only` | 仅从地图读出，可能只在绕飞途中显露。可查裁剪、暂时绑定和进近，缺少本帧实测表面时不能停止 |
+
+地图只提供空间证据。方位覆盖、边界状态和相对位置均不自动触发侧飞或授权停止。
 
 每个回合在 `results/episode_XXXX/` 记录数据。
 
@@ -151,7 +163,7 @@ python scripts/experiment.py image-run --output outputs/image-001
 |---|---|
 | `tools.jsonl` | 两次门控、地图变化、校准模式、标记和航点对应关系、旧新 ID 与两次停止请求 |
 | `calibration-*.jpg` | 对照日志中 `overlay_frame` 查看标记落在参考图还是实拍图 |
-| `instance-map.json`、`instance-map.npz` | 建图后的终态摘要、证据历史、按 ID 保存的点云与特征。加载数组时用 `allow_pickle=False` |
+| `instance-map.json`、`instance-map.npz` | 建图后的终态摘要、证据历史、按 ID 保存的点云、特征和裁剪。数组 `crop_<ID>_0` 是最近一次 JPEG 字节，其余编号依次对应 `prior_origins_ned_m` 中的历史机位。加载数组时用 `allow_pickle=False` |
 | `model.jsonl`、`decisions.jsonl` | 模型输出、执行动作、实际反馈 |
 | `observations.zip`、`motion.jsonl`、`trajectory.jsonl` | 决策帧 RGB-D、控制检查与实际轨迹。飞行中的每张图不逐张归档 |
 | `summary.json`、`evaluation.json` | 回合终态和有标注任务的离线分数 |
@@ -159,3 +171,69 @@ python scripts/experiment.py image-run --output outputs/image-001
 汇总见 `results/summary.json`。成功要求全程无碰撞、主动停止且最终位置到指定标注点的三维欧氏距离不超过 5 米。在线停止检查使用当前可见表面，可能与标注点不同。OSR 沿用原评分器的决策终点采样规则。缺少任一任务的最短路径时汇总 SPL 为 null。详细协议见[评测说明](benchmarks.md)。
 
 若要核查一次遗漏恢复，沿 `tools.jsonl` 中的 `map_update`、`calibration`、`binding` 和 `audit` 对照父子 ID、候选集和绑定。在没有离线实例标注时，ID 改变本身不能证明纠正成功。
+
+## 6. 主实验和消融
+
+[配置定义](../src/lightning_vln/core/image_goal/variants.py)只接受下列 11 个 `variant` 值。示例与省略字段时的默认值都是 `full`。所有组使用同一套仿真、深度检查、决策步数上限及五米评分。每次执行动作占一次决策，工具查询和同一轮内的阶段切换不额外占步。不同组调用模型的次数可能不同。
+
+| 主实验 | 具体执行路径 |
+|---|---|
+| `baseline` | 使用原 SimpleUAV 的 `goal_image` 输入、框选、深度定位、进近和停止。固定提示只说明图像任务，不提供实例信息 |
+| `viewpoint_only` | 先用 W 标记探索和调整取景，然后交回原版框选控制器。两个阶段共用一个回合预算 |
+| `mapping_only` | 首帧建图。直接比较参考图与当前实拍框，用实例 ID 定位和进近。无整图门控、反向校准、主动观察或二次停位确认 |
+| `mapping_calibration` | 在上一组基础上启用参考图校准、历史候选和重判。用当前前视图作中介，明确标记未确认对齐 |
+| `full` | 整图导航、共视即建图、对齐后校准、动态绑定、进近、主动观察和拟停复查 |
+
+`mapping_only` 和 `mapping_calibration` 与完整方法共用实例动作接口，允许模型更新 ID。原版两组不建图，不要求 SAM 或 OpenCLIP 权重，其任务结束阶段使用 SimpleUAV 结构化 JSON 接口。若各组需要相同的传输协议，建议在模板中使用 `"tool_mode": "json_schema"`。使用原生工具模式时，`viewpoint_only` 需要服务同时支持函数调用和结构化 JSON。
+
+| 以完整方法为基础的消融 | 关闭或改变的部分 |
+|---|---|
+| `no_viewpoint` | 不调用整图决策，首帧建图和判读。无绑定时可选择 `explore`，保留主动观察与拟停 |
+| `late_mapping` | 共视后继续调整，不融合绕飞帧。确认对齐或触发兜底才建图 |
+| `no_calibration` | 仅比较原图和现场实例，不进行配准、参考图投影或历史区域补入，不发布 `recalibrate` |
+| `fixed_binding` | 首次绑定后只可复核该 ID。旧实体分裂或退役时不自动选子实体 |
+| `no_active_observation` | 不发布 `plan_observation` 和 `observe`，保留进近和拟停核验 |
+| `direct_stop` | 首次通过同一身份、实测深度和距离检查的停止申请直接结束 |
+
+从一份完整配置生成各组独立的输入配置和输出路径。此步骤不加载权重或启动任何服务。生成的 `suite.json` 列出每组的 `config` 和 `output`。实际准备时检查文件和依赖。
+
+```bash
+python scripts/experiment.py image-suite --config configs/experiments/image-goal.local.json --output outputs/image-suite
+for v in baseline full; do
+  python scripts/experiment.py image-check --config "outputs/image-suite/configs/$v.json" || exit 1
+  python scripts/experiment.py image-prepare --config "outputs/image-suite/configs/$v.json" --output "outputs/image-suite/runs/$v" || exit 1
+done
+```
+
+启动同一场景和模型服务后，依次运行已准备的实验。需要配对比较时，模板必须使用带出生位和标注点的 `dataset`。
+
+```bash
+python scripts/experiment.py image-run --output outputs/image-suite/runs/baseline
+python scripts/experiment.py image-run --output outputs/image-suite/runs/full
+python scripts/experiment.py image-compare --baseline outputs/image-suite/runs/baseline --output outputs/image-suite/runs/full
+```
+
+`image-compare` 读取两份已结算实验的冻结快照与真实轨迹。要求清单、照片、源码、场景、模型名、预算和工具配置一致。两个建图实验还核对后端与权重摘要。按任务报告实际出生点偏差及全程采样航程。额外航程为被比较组减基准组，允许负值，保留失败与碰撞回合。两次运行的外部模型与仿真服务版本仍需单独记录。
+
+## 7. 离线复核与认知指标
+
+每次结算自动写入碰撞率、观察动作次数、观察频率和平均观察航程。观察频率的分母是日志中的高层决策总数。观察航程累计 `observe` 实际执行的 `travel_m`，包括途中受阻前已经飞过的路段。配对实验额外航程使用全程采样轨迹，二者分别统计。
+
+`image-review` 只读取已结算结果。可以先导出与该次日志绑定的复核模板，结合原图、现场观测、校准叠加图和绑定记录填写，再执行第二条命令。模板应放在实验目录之外，不能覆盖已有文件。
+
+```bash
+python scripts/experiment.py image-review --output outputs/image-suite/runs/full --template outputs/full-labels.json
+python scripts/experiment.py image-review --output outputs/image-suite/runs/full --labels outputs/full-labels.json
+```
+
+允许修改的字段只有 `initially_missing` 和各条 `bindings[].correct`。前者表示真正实例是否缺席首轮候选集，后者表示本轮选择是否正确。用 `true` 或 `false` 记录有依据的判断，无法判断时保留 `null`。没有绑定的轮次不能标为正确。协议校验任务 ID、运行日志摘要与各次绑定顺序，拒绝混用其他运行的编号。标注文件无法作为在线命令参数传入。
+
+| 复核输出 | 分子与分母 |
+|---|---|
+| `initial_id_accuracy` | 首次判读正确的回合数 / 首次判读已复核的回合数 |
+| `final_id_accuracy` | 最终判读正确的回合数 / 最终判读已复核的回合数 |
+| `correction_rate` | 首轮错误且最终正确的回合数 / 首轮错误且最终已复核的回合数 |
+| `missed_target_recovery_rate` | 首轮遗漏且最终正确的回合数 / 首轮遗漏且最终已复核的回合数 |
+| `incorrect_rebinding_rate` | 更换后新 ID 错误的次数 / 新 ID 已复核的更换次数。连续非空 ID 变化算一次，忽略中间空绑定 |
+
+`denominators` 列出各指标的实际分母。没有可用复核时对应指标返回 `null`。无实例 ID 的两组原始控制器只参与导航指标比较。仅有目标坐标时可以评估导航结果，不能据此判定绑定是否正确。

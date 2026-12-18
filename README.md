@@ -28,6 +28,8 @@ python scripts/experiment.py image-prepare --config configs/experiments/image-go
 python scripts/experiment.py image-run --output outputs/image-001
 ```
 
+The example selects `"variant": "full"`. To generate five comparison configurations and six ablations without starting any services, run `python scripts/experiment.py image-suite --config configs/experiments/image-goal.local.json --output outputs/image-suite`. The original SimpleUAV controller in `baseline` and `viewpoint_only` requires structured JSON. The [experiment guide](docs/image-goal.md) explains how to review ID changes offline with `image-review` and compare paired flight distances with `image-compare`.
+
 Scored runs require a collision-free autonomous stop within 5 m of the annotated instance point. Single-photo runs without annotations save traces only. The language tasks and results below use the original evaluation settings.
 
 ## Overview
