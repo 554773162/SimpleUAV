@@ -1,5 +1,6 @@
 """按相机观测建图，不接受目标提示、参考图位姿或环境真值。"""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from io import BytesIO
 import math
@@ -10,43 +11,46 @@ from PIL import Image
 from lightning_vln.core.geometry import rays, rotation, valid_depth, vector
 from lightning_vln.core.types import Observation, View
 
+from . import conceptgraphs
 
-def sam_segmenter(checkpoint: str, model_type="vit_b", device="cuda"):
+
+@dataclass(frozen=True)
+class SAMSegmenter:
+    generator: object
+    encoder: Callable | None = None
+
+    def __call__(self, rgb):
+        return [item["segmentation"] for item in self.generator.generate(rgb)]
+
+
+def sam_segmenter(checkpoint: str, model_type="vit_b", device="cuda", *, clip_checkpoint=None):
     """可选的 Meta SAM 自动掩码后端。仅从本地加载可信权重。"""
     from segment_anything import SamAutomaticMaskGenerator, sam_model_registry
 
     model = sam_model_registry[model_type](checkpoint=checkpoint).to(device=device).eval()
-    generator = SamAutomaticMaskGenerator(model)
-
-    def segment(rgb):
-        return [item["segmentation"] for item in generator.generate(rgb)]
-
-    return segment
+    encoder = conceptgraphs.openclip_encoder(clip_checkpoint, device) if clip_checkpoint is not None else None
+    return SAMSegmenter(SamAutomaticMaskGenerator(model), encoder)
 
 
 def _regions(view, image, valid, segmenter):
-    """四邻域图。可选分割器给出全图掩码，深度跳变始终截断连通性。"""
+    """优先使用原始自动掩码。只有无模型的 RGB-D 对照才走四邻域分割。"""
     h, w = valid.shape
     # 放大时不在物体边缘插入颜色过渡带，避免破坏连通区域之间的边界。
     mode = Image.Resampling.NEAREST if w > image.width or h > image.height else Image.Resampling.BILINEAR
     color = np.asarray(image.resize((w, h), mode), dtype=np.int16)
-    depth = np.where(valid, view.depth, 0)
-    labels = np.zeros((h, w), np.int32)
     if segmenter is not None:
-        # 小掩码优先保留，未覆盖区仍能产生独立候选。
-        masks = sorted(segmenter(np.asarray(image)), key=np.count_nonzero, reverse=True)
-        for k, mask in enumerate(masks, 1):
-            region = Image.fromarray(np.asarray(mask, dtype=bool))
-            labels[np.asarray(region.resize((w, h), Image.Resampling.NEAREST))] = k
+        labels, count = conceptgraphs.masks_to_labels(segmenter(np.asarray(image)), image.size, valid)
+        return labels, color, count
 
+    depth = np.where(valid, view.depth, 0)
     index = np.arange(h*w).reshape(h, w)
     edges = []
     for axis in (0, 1):
         a, b = ((np.s_[:-1, :], np.s_[1:, :]) if axis == 0
                 else (np.s_[:, :-1], np.s_[:, 1:]))
-        same = valid[a] & valid[b] & (labels[a] == labels[b])
+        same = valid[a] & valid[b]
         same &= np.abs(depth[a] - depth[b]) <= np.maximum(0.10, 0.035 * np.minimum(depth[a], depth[b]))
-        same &= (labels[a] != 0) | (np.abs(color[a] - color[b]).max(axis=-1) < 70)
+        same &= np.abs(color[a] - color[b]).max(axis=-1) < 70
         edges.append((index[a][same], index[b][same]))
 
     # 并查集：按较小根合并，压缩路径后只保留尚未连通的边。
@@ -105,6 +109,7 @@ class Instance:
     observations: int = 1
     cameras: list = field(default_factory=list)
     last_seen: int = 0
+    pitch: float = .025
 
     @property
     def center(self):
@@ -126,14 +131,15 @@ class Instance:
         return sorted(set(angles))
 
 
-def _detections(view: View, valid, segmenter):
+def _detections(view: View, valid, segmenter, encoder):
     with Image.open(BytesIO(view.rgb)) as original:
         image = original.convert("RGB")
     labels, color, count = _regions(view, image, valid, segmenter)
     matrix = rotation(view.quaternion)
     camera = vector(view.position, 3)
     h, w = labels.shape
-    detections = []
+    detections, boxes = [], []
+    focal = w / (2 * math.tan(math.radians(view.fov) / 2))
     for i in range(count):
         y, x = np.nonzero(labels == i)
         points = (rays(view)[y, x] * view.depth[y, x, None]) @ matrix.T + camera
@@ -141,14 +147,28 @@ def _detections(view: View, valid, segmenter):
         hist = np.concatenate([np.bincount(c // 32, minlength=8) for c in color[y, x].T])
         box = (int(x.min()*image.width/w), int(y.min()*image.height/h),
                math.ceil((x.max()+1)*image.width/w), math.ceil((y.max()+1)*image.height/h))
+        boxes.append(box)
         crop = image.crop(box)
         crop.thumbnail((256, 256))
         data = BytesIO()
         crop.save(data, "JPEG", quality=90)
         risk = _attachment_risk(labels, view.depth, i, y, x)
-        detections.append(Instance(0, _sample(points), hist / np.linalg.norm(hist),
-                                   data.getvalue(), risk, cameras=[camera.copy()]))
-    return labels, detections
+        sampled = _sample(points)
+        # 从每像素的米制尺度和压采样比估算点间距，避免同一体素宽度跨高度使用。
+        pitch = float(np.median(view.depth[y, x])) / focal * math.sqrt(len(points) / len(sampled))
+        detections.append(Instance(0, sampled, hist / np.linalg.norm(hist),
+                                   data.getvalue(), risk, cameras=[camera.copy()], pitch=pitch))
+    if encoder is not None and detections:
+        features = np.asarray(encoder(image, boxes))
+        if (features.ndim != 2 or len(features) != len(detections) or not np.isfinite(features).all()
+                or not (np.linalg.norm(features, axis=1) > 0).all()):
+            raise ValueError("实例视觉编码器没有为每个检测输出有效的非零特征")
+        for obj, row in zip(detections, features):
+            obj.features = row / np.linalg.norm(row)
+    norm_boxes = [[int(1000*x0//image.width), int(1000*y0//image.height),
+                   math.ceil(1000*x1/image.width), math.ceil(1000*y1/image.height)]
+                  for x0, y0, x1, y1 in boxes]
+    return labels, detections, norm_boxes
 
 
 def _overlap(view, labels, items, count):
@@ -214,15 +234,11 @@ def _occluded_fragments(labels, children, hidden, obj, proposals):
             and adjacent[np.ix_(children, blockers)].all(axis=0).any())
 
 
-def _scores(votes, items, proposals, phys_bias=.3):
-    """检测 × 实体。无三维重叠时不允许仅凭外观关联。"""
-    # NumPy port of ConceptGraphs' aggregate_similarities (sim_sum) and
-    # merge_detections_to_objects, with projective support and RGB histograms.
-    # https://github.com/concept-graphs/concept-graphs/blob/93277a02bd89171f8121e84203121cf7af9ebb5d/conceptgraph/slam/mapping.py
+def _rgbd_scores(votes, items, proposals):
+    """仅无权重对照使用当前帧投影重叠。"""
     sizes = np.minimum.outer([len(p.points) for p in proposals], [len(o.points) for o in items])
     spatial = np.minimum(votes.T / sizes, 1.)
-    visual = np.stack([p.features for p in proposals]) @ np.stack([o.features for o in items]).T
-    scores = (1 + phys_bias) * spatial + (1 - phys_bias) * visual
+    scores = conceptgraphs.similarities(items, proposals, spatial)
     valid = (votes.T >= 3) & (spatial >= .12) & (scores >= .80)
     return np.where(valid, scores, -np.inf)
 
@@ -234,9 +250,19 @@ class InstanceMap:
         self.max_depth = max_depth
         self.segmenter = segmenter
         self.instances: dict[int, Instance] = {}
+        self.current_boxes: dict[int, dict[str, list[int]]] = {}
+        self.current_labels: dict[str, np.ndarray] = {}
+        self._views = {}
+        self.encoder = segmenter.encoder if isinstance(segmenter, SAMSegmenter) else None
         self._last = {}
         self._next_id = 1
         self._step = 0
+
+    def diagnostics(self):
+        """报告真实后端和本轮各相机的掩码覆盖。未分配像素不冒充实体。"""
+        return dict(backend="sam_conceptgraphs" if self.segmenter is not None else "rgbd",
+                    appearance="openclip_vit_h_14" if self.encoder is not None else "rgb_histogram",
+                    instances=len(self.instances), last_views=dict(self._views))
 
     def observed_now(self, instance_id: int) -> bool:
         return instance_id in self.instances and self.instances[instance_id].last_seen == self._step
@@ -244,6 +270,9 @@ class InstanceMap:
     def update(self, obs: Observation) -> list[dict]:
         events = []
         self._step += 1
+        self.current_boxes.clear()
+        self.current_labels.clear()
+        self._views.clear()
         for name, view in obs.views.items():
             if not view.rgb:
                 continue
@@ -252,21 +281,40 @@ class InstanceMap:
             if self._last.get(name) == key:
                 continue
             valid = valid_depth(view.depth, self.max_depth) & (view.depth >= .15)
+            self.current_labels[name] = np.full(valid.shape, -1, dtype=np.int64)
+            proposals = []
             if valid.any():
-                labels, proposals = _detections(view, valid, self.segmenter)
+                labels, proposals, boxes = _detections(view, valid, self.segmenter, self.encoder)
                 if proposals:
-                    self._associate(view, labels, proposals, events)
+                    updated = self._associate(view, labels, proposals, events)
+                    ids = np.full(len(proposals) + 1, -1, dtype=np.int64)
+                    for j, key_id in updated.items():
+                        self.current_boxes.setdefault(key_id, {})[name] = boxes[j]
+                        ids[j] = key_id
+                    self.current_labels[name] = ids[labels]
+            self._views[name] = dict(detections=len(proposals), valid_pixels=int(np.count_nonzero(valid)))
             self._last[name] = key
+        # 后续相机可能让本轮较早的目标分裂或被容量上限淘汰。
+        stale = self.current_boxes.keys() - self.instances.keys()
+        if stale:
+            for key_id in stale:
+                del self.current_boxes[key_id]
+            for current in self.current_labels.values():
+                current[np.isin(current, list(stale))] = -1
+        for name, counts in self._views.items():
+            assigned = int(np.count_nonzero(self.current_labels[name] > 0))
+            counts["unassigned_valid_pixels"] = counts["valid_pixels"] - assigned
         return events
 
     def _associate(self, view, labels, proposals, events):
         items = list(self.instances.values())
-        matches = {}
+        matches, updated = {}, {}
         splits = {}
         occluded = set()
         if items:
             votes, supported, hidden = _overlap(view, labels, items, len(proposals))
-            scores = _scores(votes, items, proposals)
+            scores = (conceptgraphs.similarities(items, proposals) if self.segmenter is not None
+                      else _rgbd_scores(votes, items, proposals))
             # 子掩码可能只占旧大实体的一小部分，分别检查双向支撑。
             for k, (obj, row) in enumerate(zip(items, votes)):
                 children = np.flatnonzero((row >= 4) & ((row >= .12 * len(obj.points)) | supported[k]))
@@ -283,10 +331,7 @@ class InstanceMap:
                     del self.instances[obj.id]
                     scores[:, k] = -np.inf
             # 逐检测匹配最相似实体，同一相机内每个 ID 最多吸收一个掩码。
-            for j in np.argsort(-scores.max(axis=1), kind="stable"):
-                k = int(scores[j].argmax())
-                if not np.isfinite(scores[j, k]):
-                    continue
+            for j, k in conceptgraphs.match_detections_to_objects(scores):
                 obj = matches[j] = items[k]
                 if np.count_nonzero(votes[:, j] >= 4) > 1:
                     # 多个已知表面在新视角粘连，保留各自几何，不用混合掩码更新。
@@ -297,7 +342,6 @@ class InstanceMap:
                                 events.append(dict(kind="changed", id=other.id))
                             other.risk = True
                     proposals[j] = obj
-                scores[:, k] = -np.inf
         for j, new in enumerate(proposals):
             if j in occluded:
                 continue
@@ -307,12 +351,8 @@ class InstanceMap:
                     continue
                 new.id = obj.id
                 before = obj.center
-                if not np.array_equal(obj.points, new.points):
-                    obj.points = _sample(np.unique(np.vstack((obj.points, new.points)), axis=0))
-                features = obj.features + new.features
-                obj.features = features / np.linalg.norm(features)
+                conceptgraphs.merge_obj2_into_obj1(obj, new, _sample)
                 obj.crop = new.crop
-                obj.observations += 1
                 if all(np.linalg.norm(view.position[:2]-p[:2]) >= .25 for p in obj.cameras):
                     obj.cameras = (obj.cameras + new.cameras)[-48:]
                 if np.linalg.norm(obj.center-before) >= .5 or obj.risk != new.risk:
@@ -325,12 +365,14 @@ class InstanceMap:
                 self.instances[obj.id] = obj
                 events.append(dict(kind="new", id=obj.id))
             obj.last_seen = self._step
+            updated[j] = obj.id
         for old, indices in splits.items():
             events.append(dict(kind="split", id=old, children=[proposals[i].id for i in indices]))
         while len(self.instances) > 128:
             stale = min(self.instances.values(), key=lambda obj: (obj.last_seen, obj.observations))
             del self.instances[stale.id]
             events.append(dict(kind="removed", id=stale.id))
+        return updated
 
     def summary(self) -> list[dict]:
         items = list(self.instances.values())

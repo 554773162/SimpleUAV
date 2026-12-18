@@ -122,7 +122,10 @@ class ImageMappingTests(unittest.TestCase):
         mask = np.zeros((128, 128), bool)
         mask[:, :64] = True
         mask[:64, 48:80] = False  # Keep the foreground strip as one shared mask.
-        m = InstanceMap(segmenter=Mock(side_effect=[[], [mask]]))
+        # The segmenter supplies all three regions, including the occluder.
+        strip = np.zeros_like(mask)
+        strip[:64, 48:80] = True
+        m = InstanceMap(segmenter=Mock(side_effect=[[np.ones_like(mask)], [mask, ~(mask | strip), strip]]))
         m.update(scene(wall(8)))
         depth = wall(8)
         depth[:16, 12:20] = wall(4)[:16, 12:20]
@@ -172,8 +175,12 @@ class ImageMappingTests(unittest.TestCase):
 
         m = InstanceMap(segmenter=segment)
         m.update(scene(wall()))
-        self.assertEqual(len(m.instances), 2)
-        self.assertTrue(all(o.risk for o in m.instances.values()))
+        # Unassigned pixels are reported but do not manufacture a background instance.
+        self.assertEqual(len(m.instances), 1)
+        self.assertEqual(m.current_boxes[1]["front"], [0, 0, 500, 1000])
+        self.assertTrue((m.current_labels["front"][:, 16:] == -1).all())
+        self.assertEqual(m.diagnostics()["last_views"]["front"]["unassigned_valid_pixels"], 512)
+        self.assertTrue(m.instances[1].risk)
 
     def test_sam_adapter(self):
         model = Mock()

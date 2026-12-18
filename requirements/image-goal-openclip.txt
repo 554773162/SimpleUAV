@@ -1,0 +1,2 @@
+# 在已安装兼容硬件的 PyTorch、torchvision 和 SAM 的控制环境中选装。
+open_clip_torch==2.32.0
