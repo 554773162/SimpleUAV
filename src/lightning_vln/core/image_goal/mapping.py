@@ -110,6 +110,34 @@ class Instance:
     cameras: list = field(default_factory=list)
     last_seen: int = 0
     pitch: float = .025
+    crop_origin: tuple[float, float, float] | None = None
+    _prior_views: list[tuple[tuple[float, ...], bytes]] = field(default_factory=list, repr=False)
+
+    @property
+    def view_crops(self) -> list[bytes]:
+        """与当前裁剪互补的实拍图，所有实体在绑定前就开始积累。"""
+        return [image for _, image in self._prior_views]
+
+    def update_crop(self, detection):
+        # 每个相机位置仅保留最近一张，原地悬停与重复 JPEG 不占额外图像槽位。
+        candidates = list(self._prior_views)
+        if self.crop_origin is not None:
+            candidates.insert(0, (self.crop_origin, self.crop))
+        self.crop, self.crop_origin = detection.crop, detection.crop_origin
+        if self.crop_origin is None:
+            self._prior_views.clear()
+            return
+        candidates = [(p, image) for p, image in candidates
+                      if p != self.crop_origin and image != self.crop]
+        # 从当前机位开始做最远点采样，保留不同的侧向、纵向和高度基线。
+        # 只用于限制视觉记忆大小，不判断是否需要飞行或停止。
+        self._prior_views = []
+        chosen = [self.crop_origin]
+        while candidates and len(self._prior_views) < 3:
+            sample = max(candidates, key=lambda pair: min(math.dist(pair[0], p) for p in chosen))
+            self._prior_views.append(sample)
+            chosen.append(sample[0])
+            candidates.remove(sample)
 
     @property
     def center(self):
@@ -157,7 +185,8 @@ def _detections(view: View, valid, segmenter, encoder):
         # 从每像素的米制尺度和压采样比估算点间距，避免同一体素宽度跨高度使用。
         pitch = float(np.median(view.depth[y, x])) / focal * math.sqrt(len(points) / len(sampled))
         detections.append(Instance(0, sampled, hist / np.linalg.norm(hist),
-                                   data.getvalue(), risk, cameras=[camera.copy()], pitch=pitch))
+                                   data.getvalue(), risk, cameras=[camera.copy()], pitch=pitch,
+                                   crop_origin=tuple(camera.round(3).tolist())))
     if encoder is not None and detections:
         features = np.asarray(encoder(image, boxes))
         if (features.ndim != 2 or len(features) != len(detections) or not np.isfinite(features).all()
@@ -352,7 +381,7 @@ class InstanceMap:
                 new.id = obj.id
                 before = obj.center
                 conceptgraphs.merge_obj2_into_obj1(obj, new, _sample)
-                obj.crop = new.crop
+                obj.update_crop(new)
                 if all(np.linalg.norm(view.position[:2]-p[:2]) >= .25 for p in obj.cameras):
                     obj.cameras = (obj.cameras + new.cameras)[-48:]
                 if np.linalg.norm(obj.center-before) >= .5 or obj.risk != new.risk:
@@ -387,6 +416,9 @@ class InstanceMap:
             result.append(dict(id=obj.id, label=obj.label, description=obj.description,
                                center=centers[i].round(3).tolist(), extent=obj.extent.round(3).tolist(),
                                risk=obj.risk, coverage=obj.coverage, observations=obj.observations,
+                               crop_origin_ned_m=obj.crop_origin,
+                               prior_origins_ned_m=[p for p, _ in obj._prior_views],
                                nearest_id=items[j].id if j != i else None,
+                               nearest_delta_ned_m=(centers[j]-centers[i]).round(3).tolist() if j != i else None,
                                distance_m=round(float(distances[i, j]), 3) if j != i else None))
         return result

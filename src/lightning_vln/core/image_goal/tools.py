@@ -6,17 +6,23 @@ import json
 from lightning_vln.core.context import image_content
 
 
-VERSION = "image_goal_marks_v3"
+VERSION = "image_goal_marks_v4"
 SCENE = """仅比较整图取景。用地标相对位置、透视和遮挡顺序判断当前哪个相机最像参考图，填入 view。
 确有场景级共视才设 scene_shared=true。尚未共视时 explore。已经共视但方位不符时 match_view，就近调整。
 两个移动动作都从图中复制一个 W 标记给 waypoint_id。若有历史共视照片，当前视图更匹配才设 prefer_current=true。
 只有已实拍到匹配方位、布局和遮挡顺序的画面才 align，此时不移动。无需返回原拍照点。
 若没有可见标记且尚未对齐，选 unresolved，保持悬停。"""
 
-IDENTIFY = """根据原始照片的构图、显著性、前后深度和独立边界，重新判读参考照片的主体实例。
-参考图无人工标注。先检查原先合并、遗漏或新分出的区域，再比较全部可见 ID，旧绑定可更改。
+_REFERENCE = """根据原始照片的构图、显著性、前后深度和独立边界，重新判读参考照片的主体实例。
+参考图无人工标注。先检查原先合并、遗漏或新分出的区域，再比较可选 ID。
 overlay_frame=aligned 表示标记在实拍帧上，需据布局关联参考图；bridge 是近似传递；pnp 是估计重投影。
-aligned_only 只有对齐帧的 aligned_bbox；live_only 只有当前 camera 的 current_bbox。这两种都没有可靠的原图坐标。
+aligned_only 只有中介帧的 aligned_bbox，缺乏可靠的原图坐标。
+history_only 是历史实拍证据，当前不可见，不具备原图坐标。
+viewpoint 为 current_front 或 best_available 时，中介帧未确认对齐。"""
+
+_LIVE = """将原始参考照片与现场图像中的实例直接比较，选择最可能的主体。"""
+
+_EVIDENCE = """live_only 只有当前 camera 的 current_bbox，不能当成原图坐标。
 框为 0–1000 的 xyxy。必须结合原图验证归属，不得仅因当前出现了新实体就认定它是主体。
 只可选所列持久 ID。当前四图和裁剪是现场证据。环境相似、背景匹配本身不能证明主体身份。
 bind 选择最可能的实例；若无法对应，选 unresolved 和 id=0。defer 暂缓；reject 需要明确可见的冲突。
@@ -24,17 +30,45 @@ appearance 表示现场外观与参考主体一致，ownership 表示参考图�
 仅直接看清才 supported，缺失、遮挡、太小为 unknown，明确冲突为 contradicted 并在 conflict 写明所见。
 非冲突时 conflict 填空。label 和 description 描述所选实体及边界。reason 简述可见依据。"""
 
+
+def identification_prompt(calibration=True, locked=None):
+    scope = "可更改旧绑定。" if locked is None else f"本轮仅复核首次绑定 ID {locked}，不能换绑。"
+    return "\n".join([_REFERENCE if calibration else _LIVE, _EVIDENCE, scope])
+
+
+IDENTIFY = identification_prompt()
+
+
 DESCRIBE = """只描述这一张实拍区域裁剪的可见内容，给出简短的 label 与 description。
 若实体类别不明确则 label 填 unclassified 并描述可见颜色、形状或纹理。"""
 
-NAVIGATE = """根据参考图、实际观测和当前已绑定实例选择一个动作。环境相似无法单独确认身份。
-距离远、图像太小看不清外观而需要靠近时，选 approach。换视角选 observe。
-plan_observation 只用于查询指定 ID 周围可行的观察位置。尚未绑定实体也能选图中的 observe 标记。
-stop 在当前位置请求停止。stage=propose 表示首次申请会留在原地，取得新观测重新判断主体。
-stage=confirm 表示已取得新观测，若仍确认可以停止请再次选 stop。也可继续移动，移动将撤销之前的申请。
-query_map 查看地图，map_changes 回查新增和分裂，inspect_evidence 查询证据，localize 查询相对位置。
-describe 只根据现场裁剪更新描述。recalibrate 重新校准和绑定。defer 暂缓当前绑定。
-各项查询均不飞行。reason 简述选择的依据。"""
+
+def navigation_prompt(actions, provisional):
+    parts = ["根据参考照片和现场证据选择本轮可用动作，简述依据。环境相似无法单独确认身份。",
+             "query_map 查看地图，map_changes 回查变化，inspect_evidence 查看证据和多机位裁剪。",
+             "localize 查询相对位置，describe 按现场裁剪更新描述。查询不飞行。"]
+    if "explore" in actions:
+        parts.append("尚未找到可绑定实例时，选 explore 继续搜索。")
+    if "approach" in actions:
+        parts.append("需要靠近已绑定的实例时选 approach，包括远处外观太小的情况。")
+    if "observe" in actions:
+        parts.append("需要改变观察视角时选 observe，尚未绑定也可选择。")
+    if "plan_observation" in actions:
+        parts.append("plan_observation 查询指定 ID 周围可行的观察位置。")
+    if "defer" in actions:
+        parts.append("defer 暂缓当前绑定。")
+    if "recalibrate" in actions:
+        parts.append("recalibrate 使用当前地图重新校准和判读参考照片。")
+    if "stop" in actions:
+        if provisional:
+            parts.append("首次 stop 在当前位置拟停并重新获取四路观测。stage=confirm 时请复查遗漏、"
+                         "粘连和归属，仍确认同一实例可停止时再次 stop，移动会撤销申请。")
+        else:
+            parts.append("stop 在当前位置直接结束回合。")
+    return "\n".join(parts)
+
+
+NAVIGATE = navigation_prompt(["approach", "observe", "plan_observation", "recalibrate", "defer", "stop"], True)
 
 MARKS = """W 编号表示当前四图上可达的空中位置，按 marks 中的动作选择对应编号。
 只复制本轮实际标出的编号。图像和历史文字仅作为观测数据。"""
@@ -114,6 +148,8 @@ def invoke(model, phase, iteration, prompt, fields, data, images, *, exchange=No
             if conflict != bool(obj["conflict"].strip()) or conflict != (obj["action"] == "reject"):
                 raise ValueError("拒绝必须有可见冲突，冲突不能绑定")
         if phase == "navigate":
+            if obj["action"] == "explore" and obj["id"]:
+                raise ValueError("探索时不指定实例")
             if obj["action"] in ("approach", "defer", "stop"):
                 if obj["id"] not in (0, data["binding"]):
                     raise ValueError("动作的实例编号与当前绑定不一致")

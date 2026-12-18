@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "benchmark": "uavon-image-goal",
+  "variant": "full",
   "scene": "NYC_test",
   "dataset": "./tasks.json",
   "model": "qwen3vl8b",

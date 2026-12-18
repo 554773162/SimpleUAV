@@ -69,9 +69,12 @@ class EvidenceToolTests(unittest.TestCase):
         self.assertIsNone(policy.target)
 
     def test_budget_does_not_authorize_stop(self):
-        policy = self.policy(dict(binding(1), appearance="unknown"), observe, budget=0)
-        policy.decide(self.history, self.world.observe(), 0)
+        # 用尽预算后，即使模型继续请求观察也不能绕过上限或改为自动 STOP。
+        policy = self.policy(dict(binding(1), appearance="unknown"), nav("observe", waypoint_id="W1"), budget=0)
+        with self.assertRaisesRegex(ValueError, "非法动作"):
+            policy.decide(self.history, self.world.observe(), 0)
         state = self.model.calls[-1][1]
+        self.assertNotIn("observe", state["allowed_actions"])
         self.assertNotIn("plan_observation", state["allowed_actions"])
         self.assertNotIn("stop", state["allowed_actions"])
 

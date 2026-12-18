@@ -233,13 +233,13 @@ class PolicyTests(unittest.TestCase):
 
     def test_unknown_retains_prior_appearance_but_rejection_cannot_be_overwritten(self):
         h = Hypothesis()
-        h.record(binding(1), 1, b"")
-        h.record(dict(binding(1), appearance="unknown", ownership="unknown"), 2, b"")
+        h.record(binding(1), 1)
+        h.record(dict(binding(1), appearance="unknown", ownership="unknown"), 2)
         self.assertEqual(h.gaps, ["ownership"])
-        h.record(dict(binding(1), action="reject", appearance="contradicted", conflict="wrong shape"), 3, b"")
+        h.record(dict(binding(1), action="reject", appearance="contradicted", conflict="wrong shape"), 3)
         self.assertTrue(h.conflict)
         with self.assertRaises(ValueError):
-            h.record(binding(1), 4, b"")
+            h.record(binding(1), 4)
 
     def test_single_view_can_confirm_stop_without_any_motion(self):
         model = Script(scene(), binding(1), nav("stop", 1), binding(1), nav("stop", 1))

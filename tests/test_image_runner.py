@@ -33,7 +33,7 @@ class ImageRunnerTests(unittest.TestCase):
     def test_input_validation(self):
         for field in (dict(goal_image=self.image.name), dict(success_distance=20),
                       dict(decisions=True), dict(ref_fov=180), dict(benchmark='uavon'),
-                      dict(tool_mode='auto')):
+                      dict(variant='other'), dict(variant=[]), dict(tool_mode='auto')):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 core.save(self.path, self.cfg | field)
                 launcher.configure(self.path)
@@ -44,6 +44,20 @@ class ImageRunnerTests(unittest.TestCase):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 core.save(self.base / 'tasks.json', rows)
                 adapter.tasks(config)
+
+    def test_no_map_group_does_not_check_or_load_unused_weights(self):
+        self.cfg.update(variant='viewpoint_only', mapping_backend='sam_conceptgraphs',
+                        sam_checkpoint='not-installed.pth', clip_checkpoint='not-installed.bin')
+        core.save(self.path, self.cfg)
+        with patch.object(launcher, 'verify_bundle'), patch('lightning_vln.core.image_goal.mapping.sam_segmenter') as load:
+            report = launcher.command('image-check', self.path, None)
+            metrics = self.simulate()
+            load.assert_not_called()
+        self.assertEqual(report['variant'], 'viewpoint_only')
+        for item in (report, metrics):
+            self.assertEqual((item['mapping_backend'], item['appearance']), ('none', 'none'))
+        self.assertEqual(metrics['collision_rate'], 0.)
+        self.assertIsNone(metrics['observation_frequency'])
 
     def test_backend_configuration_and_migration(self):
         self.assertEqual(launcher.configure(self.path)['mapping_backend'], 'rgbd')
@@ -120,7 +134,8 @@ class ImageRunnerTests(unittest.TestCase):
             self.assertEqual(limits.stop_distance, 5.0)
             self.assertIsNone(model.goal_image)
             self.assertFalse(model.current_target_evidence)
-            self.assertEqual(set(kwargs), {'segmenter', 'ref_fov', 'alignment_budget', 'verification_budget'})
+            self.assertEqual(set(kwargs), {'variant', 'segmenter', 'ref_fov', 'alignment_budget', 'verification_budget'})
+            self.assertEqual(kwargs['variant'], self.cfg.get('variant', 'full'))
             self.assertIs(kwargs['segmenter'], segmenter)
             self.assertNotIn(b'private-label', reference)
             with Image.open(BytesIO(reference)) as rgb:

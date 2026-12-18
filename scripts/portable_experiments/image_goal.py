@@ -11,7 +11,7 @@ from .core import REPO, clone, files, read, save, verify_bundle
 
 BENCHMARK = 'uavon-image-goal'
 WEIGHTS = ('sam_checkpoint', 'clip_checkpoint')
-DEFAULTS = dict(base_url='http://127.0.0.1:8000/v1', airsim_host='127.0.0.1',
+DEFAULTS = dict(variant='full', base_url='http://127.0.0.1:8000/v1', airsim_host='127.0.0.1',
                 airsim_port=30100, vehicle='Drone_1', decisions=100, ref_fov=None,
                 alignment_budget=6, verification_budget=3, sam_checkpoint=None,
                 clip_checkpoint=None, sam_device='cuda', tool_mode='json_schema')
@@ -23,7 +23,10 @@ def checksum(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def configure(path):
+def configure(path, *, check_weights=True):
+    sys.path.insert(0, str(REPO / 'src'))
+    from lightning_vln.core.image_goal.variants import method
+
     cfg = read(path)
     if not isinstance(cfg, dict) or cfg.get('schema') != 1 or cfg.get('benchmark') != BENCHMARK:
         raise ValueError('需要 schema=1、benchmark=uavon-image-goal')
@@ -35,7 +38,9 @@ def configure(path):
         raise ValueError(f'只选 dataset 或 goal_image 之一，未知配置项 {sorted(extra)}')
     cfg = DEFAULTS | cfg
     cfg.setdefault('mapping_backend', 'sam_conceptgraphs' if cfg['sam_checkpoint'] is not None else 'rgbd')
-    if cfg['mapping_backend'] == 'sam_conceptgraphs':
+    if not method(cfg['variant']).mapping:
+        cfg.update(mapping_backend='none', sam_checkpoint=None, clip_checkpoint=None)
+    elif cfg['mapping_backend'] == 'sam_conceptgraphs':
         if cfg['sam_checkpoint'] is None:
             raise ValueError('sam_conceptgraphs 需要本地 sam_checkpoint 文件')
     elif cfg['mapping_backend'] == 'rgbd':
@@ -64,7 +69,7 @@ def configure(path):
         if not isinstance(cfg[key], str) or not cfg[key].strip():
             raise ValueError(f'{key} 应为文件路径')
         resolved = (path.resolve().parent / cfg[key]).resolve()
-        if key in WEIGHTS and not resolved.is_file():
+        if check_weights and key in WEIGHTS and not resolved.is_file():
             raise ValueError(f'{key} 需要已存在的本地权重文件：{resolved}')
         cfg[key] = str(resolved)
     return cfg
@@ -109,17 +114,20 @@ def command(action, config, output):
             raise ValueError('sam_conceptgraphs 建图环境缺少 ' + ', '.join(missing))
     sys.path.insert(0, str(REPO / 'src'))
     from lightning_vln.adapters.uavon.image_goal import tasks, reference_jpeg
+    from lightning_vln.core.image_goal.variants import method
     rows = tasks(cfg)
     inputs = {cfg[key] for key in ('dataset', *WEIGHTS) if cfg.get(key)}
     for path in {row['goal_image'] for row in rows}:
         reference_jpeg(path)
         inputs.add(path)
     hashes = {name: checksum(name) for name in sorted(inputs)}
-    result = dict(benchmark=BENCHMARK, expected=len(rows), scene=cfg['scene'], gpu_started=False,
+    disabled = cfg['mapping_backend'] == 'none'
+    result = dict(benchmark=BENCHMARK, variant=cfg['variant'], expected=len(rows), scene=cfg['scene'], gpu_started=False,
                   tool_mode=cfg['tool_mode'], mapping_backend=cfg['mapping_backend'],
-                  appearance='openclip_vit_h_14' if cfg['clip_checkpoint'] else 'rgb_histogram',
+                  transports=method(cfg['variant']).transports(cfg['tool_mode']),
+                  appearance='none' if disabled else 'openclip_vit_h_14' if cfg['clip_checkpoint'] else 'rgb_histogram',
                   opencv_available=find_spec('cv2') is not None,
-                  segmentation='sam_vit_b' if cfg['sam_checkpoint'] else 'rgbd')
+                  segmentation='none' if disabled else 'sam_vit_b' if cfg['sam_checkpoint'] else 'rgbd')
     if action == 'image-prepare':
         if any(root.is_relative_to(REPO / name) for name in ('src', 'scripts')):
             raise ValueError('不能在源码目录内准备实验')

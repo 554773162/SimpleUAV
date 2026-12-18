@@ -23,11 +23,24 @@ def request_stop(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('check','prepare','run','resume','stop','refresh-source',
-                                          'image-check','image-prepare','image-run'))
+                                          'image-check','image-prepare','image-run',
+                                          'image-suite','image-review','image-compare'))
     parser.add_argument('--config', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--baseline', type=Path, help='配对比较的基准实验根目录')
+    review = parser.add_mutually_exclusive_group()
+    review.add_argument('--template', type=Path, help='导出新的离线复核模板')
+    review.add_argument('--labels', type=Path, help='已填写的离线复核文件')
     args = parser.parse_args()
+    if args.baseline and args.action != 'image-compare':
+        parser.error('--baseline 仅供 image-compare 使用')
+    if (args.labels or args.template) and args.action != 'image-review':
+        parser.error('实例标注仅供 image-review 离线复核')
     try:
+        if args.action in ('image-suite', 'image-review', 'image-compare'):
+            from .image_suite import report
+            print(json.dumps(report(args), ensure_ascii=False, indent=2, allow_nan=False))
+            return
         if args.action.startswith('image-'):
             from .image_goal import command
             print(json.dumps(command(args.action, args.config, args.output), ensure_ascii=False, indent=2))

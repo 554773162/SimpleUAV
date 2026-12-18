@@ -174,23 +174,19 @@ def _box(uv, size):
                            np.ceil((xy.max(axis=0)+1)*1000/size))).astype(int).tolist()
 
 
-def live_regions(view: View, instances: dict[int, Instance]):
-    """弱配准时也可检查其他现场视角。这里只报告实拍区域，绝不伪造参考图坐标。"""
-    if not instances:
-        return []
-    size = view.depth.shape[::-1]
-    points = np.concatenate([item.points for item in instances.values()])
-    ids = np.repeat(list(instances), [len(item.points) for item in instances.values()])
-    xyz = ((points-view.position) @ rotation(view.quaternion))[:, [1, 2, 0]]
-    uv, z, owners, front = _visible(xyz, ids, _camera(size, view.fov), size, view.depth)
-    regions = []
-    for instance_id in np.unique(owners):
-        visible = (owners == instance_id) & (front == instance_id)
-        if visible.sum() >= 4:
-            regions.append(dict(id=int(instance_id), current_bbox=_box(uv[visible], size),
-                                visible_points=int(visible.sum()), status="live_only", bbox=None,
-                                current_depth_m=round(float(np.median(z[visible])), 3)))
-    return regions
+def include_observations(regions, scene, *, include_history):
+    """直接补入当前掩码框和绕飞中的历史实例，始终区分证据来源。"""
+    seen = {r["id"] for r in regions}
+    for key, boxes in scene.current_boxes.items():
+        if key not in seen and boxes:
+            camera, bbox = next(iter(boxes.items()))
+            regions.append(dict(id=key, camera=camera, current_bbox=bbox,
+                                status="live_only", bbox=None))
+            seen.add(key)
+    if include_history:
+        # 只读当前地图，已分裂或退役的旧 ID 不再具备候选资格。
+        regions.extend(dict(id=key, status="history_only", bbox=None)
+                       for key in scene.instances if key not in seen)
 
 
 def calibrate(reference: bytes, aligned: View, instances: dict[int, Instance],

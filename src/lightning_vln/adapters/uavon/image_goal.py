@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from lightning_vln.adapters.uavon.evaluation import score_episode
+from lightning_vln.adapters.uavon.image_goal_metrics import episode_diagnostics, navigation_metrics
+from lightning_vln.core.image_goal.variants import method
 from lightning_vln.core.agent import Limits, hold_after_motion
 from lightning_vln.core.geometry import vector
 from lightning_vln.core.simulator import AirSimWorld, COLLISION_PROTOCOL, SPAWN_COLLISION_POLICY
@@ -76,15 +78,18 @@ def run(config, output):
     rows = tasks(config)
     limits = Limits(decisions=config['decisions'], stop_distance=DISTANCE)
     output.mkdir(exist_ok=False)
-    backend = config['mapping_backend']
+    variant = config.get('variant', 'full')
+    profile = method(variant)
+    backend = config['mapping_backend'] if profile.mapping else 'none'
     segmenter = None
     if backend == 'sam_conceptgraphs':
         segmenter = sam_segmenter(config['sam_checkpoint'], device=config['sam_device'],
                                   clip_checkpoint=config.get('clip_checkpoint'))
-    elif backend != 'rgbd':
+    elif backend != 'rgbd' and profile.mapping:
         raise ValueError(f'未知建图后端 {backend}')
-    mapping = dict(mapping_backend=backend,
-                   appearance='openclip_vit_h_14' if config.get('clip_checkpoint') else 'rgb_histogram')
+    mapping = dict(variant=variant, mapping_backend=backend,
+                   transports=profile.transports(config.get('tool_mode', 'json_schema')),
+                   appearance='none' if backend == 'none' else 'openclip_vit_h_14' if config.get('clip_checkpoint') else 'rgb_histogram')
     world = AirSimWorld(config['airsim_host'], config['airsim_port'], config['vehicle'])
     results = []
     try:
@@ -101,7 +106,7 @@ def run(config, output):
                         api_key=os.environ.get('IMAGE_GOAL_API_KEY', ''), max_tokens=2048,
                         image_goal_tool_mode=config.get('tool_mode', 'json_schema'))
             summary = run_image_goal(
-                world, model, rgb, episode, limits, segmenter=segmenter, ref_fov=config['ref_fov'],
+                world, model, rgb, episode, limits, variant=variant, segmenter=segmenter, ref_fov=config['ref_fov'],
                 alignment_budget=config['alignment_budget'], verification_budget=config['verification_budget'])
             if world.collided():
                 summary['status'] = 'collision'
@@ -111,6 +116,7 @@ def run(config, output):
                            collision_detection_protocol=COLLISION_PROTOCOL,
                            spawn_collision_policy=SPAWN_COLLISION_POLICY, collision=collision,
                            spawn_collision=collision['spawn_collision'], collision_phase=collision['collision_phase'])
+            summary.update(episode_diagnostics(episode))
             if 'pose' in task:
                 scores = score_episode(task, episode, summary, threshold=DISTANCE)
                 scores.pop('diagnostic_15m', None)
@@ -126,8 +132,5 @@ def run(config, output):
             world.close()
     metrics = dict(**mapping, metric_protocol=PROTOCOL, official_comparable=False,
                    total_finished=len(results), collisions=sum(r['status'] == 'collision' for r in results))
-    if 'dataset' in config:
-        for key, field in [('sr', 'success'), ('osr', 'oracle_success'), ('ne_m', 'ne_m'), ('spl', 'spl')]:
-            values = [r[field] for r in results]
-            metrics[key] = None if None in values else sum(values) / len(values)
+    metrics.update(navigation_metrics(results))
     return metrics

@@ -8,12 +8,13 @@ from lightning_vln.core.agent import NavigationHooks, run_agent, write_jsonl
 from lightning_vln.core.motion_options import repeated_direction
 
 from . import tools
-from .calibration import calibrate, live_regions
+from .calibration import calibrate, include_observations
 from .candidates import approach_options, travel_options
 from .evidence import Hypothesis, Proposal, audit, current_surface, location
 from .execution import Action, flight
 from .mapping import InstanceMap
 from .marks import render_marks
+from .variants import method
 from .waypoints import observation_waypoints
 
 
@@ -32,12 +33,14 @@ class ImageGoalPolicy:
     """一个回合一个实例。仅接收参考 RGB、真实观测和执行反馈。"""
 
     def __init__(self, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                 alignment_budget=6, verification_budget=3):
+                 alignment_budget=6, verification_budget=3, variant="full"):
         self.model, self.reference, self.output, self.limits = model, reference, output, limits
+        self.variant, self.method = variant, method(variant)
+        self.first_binding = None
         self.ref_fov = ref_fov
         self.alignment_budget, self.verification_budget = alignment_budget, verification_budget
         self.next_mark = 1
-        self.map = InstanceMap(segmenter=segmenter)
+        self.map = InstanceMap(segmenter=segmenter) if self.method.mapping else None
         self.mapping = False
         self.aligned = self.best = None
         self.pose_view = None
@@ -46,7 +49,7 @@ class ImageGoalPolicy:
         self.fallback = False
         self.hypotheses = {}
         self.target = self.proposal = self.calibration = None
-        self.changes = []
+        self.changes = deque(maxlen=128)
         # 校准会清空待处理变化。保留独立的只读窗口供模型回查飞行中的分裂和退役。
         self.recent_changes = deque(maxlen=64)
         self.change_count = 0
@@ -88,6 +91,12 @@ class ImageGoalPolicy:
         selected = choices[mark]
         return Action(response["action"], response["reason"], selected["xyz"], target, mark)
 
+    def _start_mapping(self):
+        if self.method.mapping and not self.mapping:
+            self.mapping = True
+            self.log("mapping_started")
+            self.integrate(self.obs)
+
     def _scene(self):
         photos, visible = self._mark(travel_options(self.obs, self.limits, self.failed, "explore"))
         ids = list(visible)
@@ -96,84 +105,113 @@ class ImageGoalPolicy:
         extra = [("此前最匹配的共视照片", self.best.rgb)] if self.best else []
         response = self._call("scene", tools.SCENE, tools.scene_args(ids), data, extra, photos=photos)
         if response["scene_shared"]:
-            if not self.mapping:
-                self.mapping = True
-                self.log("mapping_started")
-                self.integrate(self.obs)
+            if not self.method.late_mapping:
+                self._start_mapping()
             candidate = self.obs.views[response["view"]]
             if self.best is None or response["prefer_current"]:
                 self.best = candidate
             if response["action"] == "align":
                 self.aligned = candidate
-        if self.mapping and self.aligned is None:
+        if self.best is not None and self.aligned is None:
             if self.align_steps >= self.alignment_budget:
                 self.fallback = True
                 self.aligned = self.best
             else:
                 self.align_steps += 1
         if self.aligned is None:
-            self.changes.clear()
             if not visible:
                 raise ValueError("没有可见的探索航点，保持悬停重新观察")
             return self._move(response, visible, None)
         self.log("alignment", fallback=self.fallback, timestamp=int(self.aligned.timestamp))
+        self._start_mapping()
         return None
+
+    def _regions(self, retry_pose):
+        # 未做整图导航的对照组每轮使用当前前视图作视觉中介，不能声称已经对齐。
+        anchor = self.aligned or self.obs.views["front"]
+        extra, regions = [], []
+        mode, info = "live", {}
+        if self.method.calibration:
+            fov = self.ref_fov or anchor.fov
+            c = calibrate(self.reference, self.pose_view or anchor, self.map.instances, fov)
+            if retry_pose and c.mode != "pnp":
+                for name, view in self.obs.views.items():
+                    if view is (self.pose_view or anchor):
+                        continue
+                    trial = calibrate(self.reference, view, self.map.instances, fov)
+                    if trial.mode == "pnp" and trial.regions:
+                        self.pose_view, c = view, trial
+                        self.log("pose_recovered", camera=name, timestamp=int(view.timestamp))
+                        break
+            self.calibration = c
+            mode, info, regions = c.mode, c.diagnostics, c.regions
+            info["viewpoint"] = ("current_front" if self.aligned is None else
+                                 "best_available" if self.fallback else "aligned")
+            if self.aligned is not None:
+                caption = "预算内最匹配的实拍帧" if self.fallback else "已对齐实拍帧"
+                extra.append((caption, self.aligned.rgb))
+            extra.append(("编号叠加图 " + info["overlay_frame"], c.overlay))
+
+        # 即使配准成功，投影也可能漏掉从侧面才清晰的新实例。
+        include_observations(regions, self.map, include_history=self.method.calibration)
+        if self.method.calibration:
+            self.revisions += 1
+            overlay = f"calibration-{self.revisions:04d}.jpg"
+            (self.output / overlay).write_bytes(c.overlay)
+            self.log("calibration", mode=mode, diagnostics=info, regions=regions, overlay=overlay)
+        else:
+            self.log("live_regions", regions=regions)
+        return regions, mode, info, extra
+
+    def _visual_evidence(self, ids, previous):
+        """为已有绑定、分裂/新增候选以及绑定前的多视角观测保留最多六个图像位置。"""
+        children = [i for e in reversed(self.changes) for i in e.get("children", [])]
+        recent = [e["id"] for e in reversed(self.changes) if e["kind"] == "new"]
+        hidden = [i for i in reversed(ids) if not self.map.observed_now(i)]
+        keys = [i for i in dict.fromkeys([previous, *children, *hidden, *recent, *ids]) if i in ids]
+        photos = []
+        for key in keys:
+            if key == previous or key in children or key in hidden or key in recent:
+                photos.append((f"最近一次实拍裁剪 ID {key}", self.map.instances[key].crop))
+            if len(photos) >= 3:
+                break
+        for index in range(3):
+            for key in keys:
+                crops = self.map.instances[key].view_crops
+                if index < len(crops):
+                    photos.append((f"历史机位 {index+1} 裁剪 ID {key}", crops[index]))
+                    if len(photos) == 6:
+                        return photos
+        return photos
 
     def _identify(self, *, retry_pose=False):
         previous = self.target
-        anchor = self.pose_view or self.aligned
-        fov = self.ref_fov or self.aligned.fov
-        c = calibrate(self.reference, anchor, self.map.instances, fov)
-        if retry_pose and c.mode != "pnp":
-            # 侧视或进近后可取得更可靠的特征支撑。仅接受通过几何核验的位姿。
-            for name, view in self.obs.views.items():
-                if view is anchor:
-                    continue
-                trial = calibrate(self.reference, view, self.map.instances, fov)
-                if trial.mode == "pnp" and trial.regions:
-                    self.pose_view = view
-                    c = trial
-                    self.log("pose_recovered", camera=name, timestamp=int(view.timestamp))
-                    break
-        self.calibration = c
-        # 弱配准不排除刚刚从侧面分离出来的区域。保留其来源，不能冒充原图重投影。
-        if c.mode != "pnp":
-            seen = {r["id"] for r in c.regions}
-            for name, view in self.obs.views.items():
-                for region in live_regions(view, self.map.instances):
-                    if region["id"] not in seen and self.map.observed_now(region["id"]):
-                        seen.add(region["id"])
-                        c.regions.append(dict(region, camera=name))
-        self.revisions += 1
-        overlay = f"calibration-{self.revisions:04d}.jpg"
-        (self.output / overlay).write_bytes(c.overlay)
-        self.log("calibration", mode=c.mode, diagnostics=c.diagnostics, regions=c.regions, overlay=overlay)
-        ids = [r["id"] for r in c.regions if r["id"] not in self.hypotheses
+        regions, mode, info, extra = self._regions(retry_pose)
+        ids = [r["id"] for r in regions if r["id"] not in self.hypotheses
                or not self.hypotheses[r["id"]].conflict]
-        self.target = None
+        locked = None if self.method.dynamic_binding else self.first_binding
+        if locked is not None:
+            ids = [locked] if locked in ids else []
+        # 模型参数不合法时保持上次成功提交的绑定，并交给主循环重新观察。
+        target = None
         if ids:
-            extra = [("已对齐实拍帧", self.aligned.rgb),
-                     ("编号叠加图 " + c.diagnostics["overlay_frame"], c.overlay)]
-            if previous in self.map.instances:
-                extra.append((f"当前地图裁剪 ID {previous}", self.map.instances[previous].crop))
-                extra.extend((f"历史裁剪 ID {previous}", b) for b in self.hypotheses[previous].crops)
-            children = [i for event in self.changes for i in event.get("children", [])]
-            if previous is not None or children:
-                recent = [e["id"] for e in reversed(self.changes) if e["kind"] == "new"]
-                recovered = [i for i in dict.fromkeys(children + recent) if i in ids and i != previous]
-                extra.extend((f"分裂或新增实体 ID {i}", self.map.instances[i].crop) for i in recovered[:3])
-            data = dict(mode=c.mode, diagnostics=c.diagnostics, regions=c.regions, previous_id=previous,
+            extra.extend(self._visual_evidence(ids, previous))
+            data = dict(mode=mode, diagnostics=info, regions=regions, previous_id=previous,
                         entities=[r for r in self.map.summary() if r["id"] in ids],
-                        outcomes=self._outcomes(), changes=self.changes[-24:])
-            result = self._call("identify", tools.IDENTIFY, tools.identify_args(ids), data, extra)
+                        outcomes=self._outcomes(), changes=list(self.changes)[-24:])
+            prompt = tools.identification_prompt(self.method.calibration, locked)
+            result = self._call("identify", prompt, tools.identify_args(ids), data, extra)
             key = result["id"]
             if key:
                 item = self.map.instances[key]
                 item.label, item.description = result["label"], result["description"]
                 h = self.hypotheses.setdefault(key, Hypothesis())
-                h.record(result, self.step, item.crop)
+                h.record(result, self.step)
                 if result["action"] == "bind":
-                    self.target = key
+                    target = key
+                    if self.first_binding is None:
+                        self.first_binding = key
+        self.target = target
         if previous != self.target:
             self.proposal = None
         self.log("binding", previous_id=previous, current_id=self.target, candidates=ids,
@@ -193,8 +231,11 @@ class ImageGoalPolicy:
     def _audit(self):
         if self.target is None:
             return None
-        return audit(self.map.instances[self.target], self.hypotheses[self.target], self.obs,
-                     self.proposal, self.step, surface=self.surface, limits=self.limits)
+        check = audit(self.map.instances[self.target], self.hypotheses[self.target], self.obs,
+                      self.proposal, self.step, surface=self.surface, limits=self.limits)
+        if not self.method.provisional_stop:
+            check["stage"] = "direct"
+        return check
 
     def _inspect_evidence(self, key, check):
         item = self.map.instances[key]
@@ -205,6 +246,9 @@ class ImageGoalPolicy:
             result.update(stop_stage=check["stage"], stop_blockers=check["blockers"])
         return result
 
+    def _can_observe(self):
+        return self.method.active_observation and self.rounds < self.verification_budget
+
     def _navigation_marks(self, focus):
         options = []
         self.surface = None
@@ -212,14 +256,16 @@ class ImageGoalPolicy:
             self.surface = current_surface(self.map, self.target, self.obs)
             point = self.surface if self.surface is not None else self.map.instances[self.target].center
             options += approach_options(self.obs, point, self.limits, self.failed)
-        if focus is not None:
+        if not self.method.viewpoint and self.target is None and focus is None:
+            options += travel_options(self.obs, self.limits, self.failed, "explore")
+        elif self._can_observe() and focus is not None:
             candidates = observation_waypoints(
                 self.obs, self.map.instances, focus, max_step=self.limits.max_step_len,
                 radius=self.limits.radius, clearance=self.limits.clearance, max_depth=self.map.max_depth)
             options += [dict(w, action="observe") for w in candidates
                         if w["path_m"] > self.limits.arrival and not repeated_direction(
                             self.obs.position, np.asarray(w["xyz"]), self.failed)]
-        else:
+        elif self._can_observe():
             options += travel_options(self.obs, self.limits, self.failed, "observe")
         photos, visible = self._mark(options)
         marks = {}
@@ -228,18 +274,22 @@ class ImageGoalPolicy:
         return photos, visible, marks
 
     def _navigate(self):
-        result, focus = None, None
+        result, focus, inspected = None, None, None
         photos, visible, marks = self._navigation_marks(focus)
         exchange = []
         query_budget = 4
         for turn in range(query_budget + 1):
             check = self._audit()
-            remaining = self.verification_budget - self.rounds
+            remaining = self.verification_budget - self.rounds if self.method.active_observation else 0
             allowed = list(marks)
             if check and check["stop_allowed"]:
                 allowed.append("stop")
+            if not allowed and not self.map.instances:
+                raise ValueError("本帧没有实例或可见航点，保持悬停重新观察")
             if turn < query_budget:
-                allowed += ["query_map", "map_changes", "recalibrate"]
+                allowed += ["query_map", "map_changes"]
+                if self.method.calibration:
+                    allowed.append("recalibrate")
                 if self.map.instances:
                     allowed += ["localize", "describe", "inspect_evidence"]
                     if remaining > 0:
@@ -252,12 +302,20 @@ class ImageGoalPolicy:
                          observation_id=focus, marks=marks, map_ids=list(self.map.instances),
                          previous_result=result, allowed_actions=allowed, outcomes=self._outcomes())
             self.log("audit", binding=self.target, audit=check, allowed=allowed, remaining=remaining)
-            extra = [("校准叠加图 " + self.calibration.diagnostics["overlay_frame"], self.calibration.overlay)]
-            response = self._call("navigate", tools.NAVIGATE,
+            extra = []
+            if self.calibration:
+                extra.append(("校准叠加图 " + self.calibration.diagnostics["overlay_frame"], self.calibration.overlay))
+            if inspected is not None:
+                item = self.map.instances[inspected]
+                extra.append((f"最近一次实拍裁剪 ID {inspected}", item.crop))
+                extra.extend((f"历史机位 {i} 裁剪 ID {inspected}", crop)
+                             for i, crop in enumerate(item.view_crops, 1))
+                inspected = None
+            response = self._call("navigate", tools.navigation_prompt(allowed, self.method.provisional_stop),
                                   tools.action_args(allowed, self.map.instances, marks), state, extra,
                                   exchange=exchange, photos=photos)
             action, key = response["action"], response["id"]
-            if action in ("observe", "approach"):
+            if action in ("observe", "approach", "explore"):
                 return self._move(response, visible, focus if action == "observe" else self.target)
             if action == "stop":
                 return Action("stop", response["reason"], target_id=self.target)
@@ -280,6 +338,7 @@ class ImageGoalPolicy:
                               changes=list(self.recent_changes), mapping=self.map.diagnostics(),
                               omitted_events=self.change_count - len(self.recent_changes))
             elif action == "inspect_evidence":
+                inspected = key
                 result = self._inspect_evidence(key, check)
             elif action == "recalibrate":
                 self._identify(retry_pose=True)
@@ -293,22 +352,30 @@ class ImageGoalPolicy:
             self.log("tool_result", action=action, result=result)
         raise ValueError("本次工具查询预算已用尽")
 
-    def decide(self, context, observation, iteration):
+    def scene_step(self, context, observation, iteration):
         self.step, self.obs = iteration, observation
         self.state = dict(step=iteration, recent=list(context.turns),
                           last_status=context.feedback["status"], last_error=context.feedback.get("error"))
         if self.mapping:
             self.integrate(observation)
-        if self.aligned is None:
-            move = self._scene()
-            if move is not None:
-                return move
+        if not self.method.viewpoint:
+            self._start_mapping()
+        elif self.aligned is None:
+            return self._scene()
+        return None
+
+    def decide(self, context, observation, iteration):
+        move = self.scene_step(context, observation, iteration)
+        if move is not None:
+            return move
         if self.proposal and np.linalg.norm(self.proposal.xyz - observation.position) > self.limits.arrival:
             self.proposal = None
         self.hypotheses = {i: h for i, h in self.hypotheses.items() if i in self.map.instances}
         self._identify(retry_pose=bool(context.turns and context.turns[-1]["action"] == "observe"))
-        self.changes.clear()
-        return self._navigate()
+        try:
+            return self._navigate()
+        finally:
+            self.changes.clear()
 
     def execute(self, world, obs, decision, limits, motion, trajectory):
         if decision.action == "stop":
@@ -319,7 +386,9 @@ class ImageGoalPolicy:
                 status = "collision"
             elif (check and check["stop_allowed"] and self.target == decision.target_id
                   and np.linalg.norm(self.surface - position) <= min(5., limits.stop_distance)):
-                if self.proposal is None:
+                if not self.method.provisional_stop:
+                    status = "stop"
+                elif self.proposal is None:
                     # 原 SimpleUAV 已接受的 STOP 位置即拟停位，不产生新航点。
                     self.proposal = Proposal(self.target, position.copy(),
                                              {k: v.timestamp for k, v in obs.views.items()}, self.step)
@@ -345,6 +414,11 @@ class ImageGoalPolicy:
 
     def summary(self, count):
         if self.mapping:
+            # 末段飞行也可能让旧实例退役，决策预算用尽时不会再有下一次判读。
+            if self.target is not None and self.target not in self.map.instances:
+                self.log("binding", previous_id=self.target, current_id=None, candidates=[],
+                         revision=self.revisions, reason="retired_at_episode_end")
+                self.target = self.proposal = None
             snapshot = dict(coordinates="world_ned_m", instances=self.map.summary(),
                             mapping=self.map.diagnostics(), evidence=self._outcomes())
             (self.output / "instance-map.json").write_text(
@@ -353,16 +427,23 @@ class ImageGoalPolicy:
             for key, item in self.map.instances.items():
                 arrays[f"points_{key}"] = item.points
                 arrays[f"features_{key}"] = item.features
+                for index, crop in enumerate([item.crop, *item.view_crops]):
+                    arrays[f"crop_{key}_{index}"] = np.frombuffer(crop, dtype=np.uint8)
             np.savez_compressed(self.output / "instance-map.npz", **arrays)
-        return dict(image_goal_version=tools.VERSION, mapped_frames=self.frames,
+        return dict(image_goal_version=tools.VERSION, variant=self.variant, mapped_frames=self.frames,
                     alignment_fallback=self.fallback, calibration_revisions=self.revisions,
                     observation_attempts=self.observation_attempts, observation_arrivals=self.observation_arrivals,
                     verification_rounds=self.rounds, bound_instance_id=self.target)
 
 
 def run_image_goal(world, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                   alignment_budget=6, verification_budget=3):
+                   alignment_budget=6, verification_budget=3, variant="full"):
     policy = ImageGoalPolicy(model, reference, output, limits, segmenter=segmenter, ref_fov=ref_fov,
-                             alignment_budget=alignment_budget, verification_budget=verification_budget)
+                             alignment_budget=alignment_budget, verification_budget=verification_budget,
+                             variant=variant)
+    if not policy.method.mapping:
+        from .baseline import run_baseline
+        return run_baseline(world, model, reference, output, limits,
+                            viewpoint=policy if policy.method.viewpoint else None)
     hooks = NavigationHooks(context_factory=History, execute_decision=policy.execute, summary_fields=policy.summary)
     return run_agent(world, policy, "", output, limits, hooks=hooks)

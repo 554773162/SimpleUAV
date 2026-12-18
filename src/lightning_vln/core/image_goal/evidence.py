@@ -15,13 +15,12 @@ class Hypothesis:
     conflict: str = ""
     status: str = "inspecting"
     history: list = field(default_factory=list)
-    crops: list = field(default_factory=list)
 
     @property
     def gaps(self):
         return [k for k in ("appearance", "ownership") if getattr(self, k) == "unknown"]
 
-    def record(self, response, step, crop):
+    def record(self, response, step):
         if self.conflict:
             raise ValueError("已拒绝的实体不能沿用旧证据重新绑定")
         # 遮挡或缺失不抹去同一实体已有的外观证据。原图归属每次重判。
@@ -31,8 +30,6 @@ class Hypothesis:
         self.conflict = response["conflict"].strip()
         self.status = {"bind": "inspecting", "reject": "rejected", "defer": "deferred"}[response["action"]]
         self.history = (self.history + [dict(step=step, **response)])[-4:]
-        if crop:
-            self.crops = (self.crops + [crop])[-2:]
 
     def summary(self, history_size=2):
         return dict(status=self.status, appearance=self.appearance, ownership=self.ownership,
