@@ -20,6 +20,8 @@
 
 本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求启动对应的 AirSim 场景和兼容 Chat Completions 的多图模型服务。示例配置用 `"tool_mode": "function_calling"` 启用原生函数调用。若服务只支持结构化 JSON，准备实验前改为 `"tool_mode": "json_schema"`。两种方式共用动作和停止检查。
 
+示例使用 SAM 自动掩码和移植的 ConceptGraphs 实例关联。请先按[建图说明](docs/image-goal.md)安装 SAM 并设置本地 `sam_checkpoint`。无权重对照可选 `"mapping_backend": "rgbd"`，并将 `sam_checkpoint` 和 `clip_checkpoint` 均设为 `null`。模型从四路实拍图上选择航点编号。首次通过检查的 `stop` 将当前位置记作拟停位，更新观测后再次确认才结束。
+
 ```bash
 python scripts/experiment.py image-check --config configs/experiments/image-goal.local.json
 python scripts/experiment.py image-prepare --config configs/experiments/image-goal.local.json --output outputs/image-001

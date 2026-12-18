@@ -20,6 +20,8 @@
 
 This branch adds an [image-only navigation workflow](docs/image-goal.md). From the repository root, install the Python 3.12 dependencies with `python -m pip install -r requirements/image-goal.txt`. Copy the [example configuration](configs/experiments/image-goal.example.json) to `configs/experiments/image-goal.local.json`. Supply a task list or replace `dataset` with `goal_image` for a single photo. Before the last command, start the matching AirSim scene and a multimodal service with an OpenAI-compatible Chat Completions endpoint. The example uses `"tool_mode": "function_calling"` for native function calls. For a server with structured JSON output only, set `"tool_mode": "json_schema"` before preparing the experiment. Both modes expose the same actions and enforce the same stop checks.
 
+The example uses SAM masks and a port of ConceptGraphs instance association. Follow the [mapping instructions](docs/image-goal.md) to install SAM and set a local `sam_checkpoint`. For the lightweight control, use `"mapping_backend": "rgbd"` with both `sam_checkpoint` and `clip_checkpoint` set to `null`. The model selects waypoint labels on the four camera images. Its first accepted `stop` holds the current position for a fresh observation. A second confirmation ends the episode.
+
 ```bash
 python scripts/experiment.py image-check --config configs/experiments/image-goal.local.json
 python scripts/experiment.py image-prepare --config configs/experiments/image-goal.local.json --output outputs/image-001
