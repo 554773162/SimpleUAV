@@ -111,6 +111,7 @@ python scripts/experiment.py image-run --output outputs/image-001
 | 阶段 | 模型动作 | 执行结果 |
 |---|---|---|
 | 整图对齐 | `explore`、`match_view` | 分别用于寻找场景、调整取景，选一个 W 标记移动 |
+| 整图对齐 | `scan` | 原地转向一次，下一轮用四路新实拍重新判断布局 |
 | 整图对齐 | `align` | 确认同一实拍已恢复参考布局，开始参考图判读 |
 | 实例导航 | `approach` | 靠近当前绑定实例。距离远、外观细节不足时仍可进近 |
 | 实例导航 | `observe` | 选择可见位置换视角。还没有绑定时也能选择当前方向 |
@@ -122,12 +123,12 @@ python scripts/experiment.py image-run --output outputs/image-001
 
 ### 取景范围和两道门控
 
-`image_goal_framing_v5` 在整图阶段通常有两次模型调用，共用一个决策步。先用 `image_goal_layout` 判读参考照片和未标记四路实拍，原生工具名为 `report_layout`。程序依据判读结果生成本轮可执行标记，再用 `image_goal_scene` 选择动作。无可见航点而需要原地转身、或已达调整预算并直接回用历史共视帧时，省略第二次调用。
+`image_goal_framing_v6` 在整图阶段通常有两次模型调用，共用一个决策步。先用 `image_goal_layout` 判读参考照片和未标记四路实拍，原生工具名为 `report_layout`。程序依据判读结果生成本轮可执行标记，再用 `image_goal_scene` 选择动作。无可见航点而需要原地转身、或已达调整预算并直接回用历史共视帧时，省略第二次调用。
 
 | 布局报告字段 | 程序如何使用 |
 |---|---|
-| `ref_elements` | 2 至 4 个不同参照，逐项报告名称、前中后景和左中右位置。道路、边界和背景结构也可作为参照 |
-| `observed_element_camera_map` | 每个参照均有同名记录。列出当前能确认它的相机与所见证据。未确认时相机列表为空。可选的 0–1000 坐标框只用于从首个对应相机采样实测深度，无法框定填空数组 |
+| `ref_elements` | 2 至 4 个不同参照，逐项报告名称、前中后景和左中右位置。道路、边界和背景结构也可作为参照。`ref_bbox` 给出参考照片中的可见边界，无法框定填 `[]` |
+| `observed_element_camera_map` | 每个参照均有同名记录。列出当前能确认它的相机与所见证据。未确认时相机列表为空。`bbox` 对应首个相机，两个框均为各自图像上的 0–1000 归一化 xyxy。仅在能确认两个框覆盖同一完整物理跨度时，将 `scale_axis` 填为 `height` 或 `width`，其他情况填 `none` |
 | `relative_azimuth_and_scale` | `unseen`、`too_far`、`side_or_above`、`too_close`、`partial` 或 `aligned`。只判断取景状态，不要求估计角度 |
 | `layout_comparison` | 说明前后遮挡、相对方位和取景范围的差异 |
 | `view`、`prefer_current` | 选择当前最适合比较的相机，判断是否替换已有的最佳共视帧 |
@@ -136,11 +137,32 @@ python scripts/experiment.py image-run --output outputs/image-001
 
 **对齐门控**需要模型判断布局为 `aligned`，至少两个已确认参照在所选实拍中共同出现，且该相机覆盖全部已确认项。满足要求才开放 `align`。若至少两个已确认项的相机集合没有共同成员，记为 `fragmented`。这只说明多个参照没有同框，不能单凭这一点判定已飞到两个结构之间。调整预算耗尽时回用历史实拍，并单列 `alignment_fallback`。
 
-**候选与选择**。首次共视前只开放 `explore`，在当前可见方向上优先尝试较长的安全航段。共视后只开放 `match_view` 移动。空间模块用实测地标表面点构造短段，`mark_effects` 列出每个编号的预期用途，选择权留给模型。标记经过当前图像投影、深度通行预检和航段中的实时检查。
+### 主动原地转向
+
+整图还未对齐且有可选航点时，模型也可选择 `scan`。它只需给出理由，JSON 接口的 `waypoint_id` 留空。空间工具根据现场框边缘、相机视场角和实际姿态计算各参照在水平方向上的最短覆盖弧。若前视相机能容纳这段弧且需要转向，`scan_purpose=joint_frame` 表示转向弧的中间。例如两个参照分别位于前视图右缘和右视图左缘时，可尝试让两者同时出现在前视图中。无法计算、水平视场装不下或已经居中时，`rear` 表示补看后方。
+
+一次 `scan` 只转到一个朝向，制动后重新获取四路实拍。它消耗一次相应阶段的决策预算，距离上次扫描位置未超过到达容差时不重复开放。转向本身不触发对齐，也无法增加观察距离。若参照仍然分散或过近，模型可在下一步选择拉远。航点耗尽时的自动转向 `recovery_turn` 单独计数。
+
+### 参考图尺度与绕行距离
+
+[尺度工具](../src/lightning_vln/core/image_goal/scale.py)在已确认的同名参照中优先尝试当前选定相机。模型负责判断可比边界，程序从现场框中心的实测径向深度和相机射线求光轴深度 $Z_{now}$。假设对应跨度的投影方向相近、像素为正方形，设像素跨度为 $p$、图宽为 $w$、水平视场角为 $\alpha$，则
+
+$$
+f = \frac{w}{2\tan(\alpha/2)}, \qquad
+Z_{ref} \approx Z_{now}\frac{p_{now}/f_{now}}{p_{ref}/f_{ref}} .
+$$
+
+高度跨度按各自图高换算为像素。参考图采用配置中的水平视场角 `ref_fov`（度），留空时以当前相机视场角为先验。保持高度和相机相对朝向，记 $R$ 为无人机到参照点的当前水平距离，$c$ 为相机光轴的水平分量与指向参照的水平单位向量的点积。候选水平半径为 $R+(Z_{ref}-Z_{now})/c$。例如正对地标、同焦距、相机与机体中心重合时，实拍跨度为参考图的两倍，当前深度为 12 米，则尝试向 24 米水平半径调整。每个航段仍受步长和通行条件限制。
+
+该估计仅用于取景，不确定最终目标身份或真实拍摄位置。边界截断、跨度不可比、侧上方视角、中心深度无效等情况退回布局判读。跨相机分散或已判过近时不采用缩小半径的估计。日志中 `radius_interval_m` 只计入像素和归一化坐标取整误差，未覆盖框选、遮挡或焦距先验误差。当前半径落在区间内则维持原尺度。
+
+模型读取 `scale_hint` 中的定性方向 `widen`、`hold`、`closer`，缺少证据时为 `unavailable`。若已能将当前参照与多机位观测的点云关联，空间工具还会尝试把它投影到候选位置，把相对参考图的大小写入 `mark_effects` 的 `projected_size`。该虚拟相机随绕行转动，无法保证实际到达后的可见性。每轮重新测量，模型始终从可见标记中选点。
+
+**候选与选择**。首次共视前的平移动作为 `explore`，在当前可见方向上优先尝试较长的安全航段。共视后平移动作切换为 `match_view`。空间模块用实测地标表面点构造短段，`mark_effects` 列出每个编号的预期用途，选择权留给模型。标记经过当前图像投影、深度通行预检和航段中的实时检查。
 
 | 标记类型 | 取景用途 |
 |---|---|
-| `orbit` | 左右绕行，弦线终点保持对实测参照的水平距离。没有写死某类建筑的外围半径 |
+| `orbit` | 使用短弦左右绕行，有可用尺度时同时向估计半径调整，否则保持对实测参照的水平距离 |
 | `reframe` | 拉远或斜向升高。过近或跨相机分散时优先生成，不提供继续贴近的 `closer` |
 | `closer` | 在共同取景过远时缩短距离，让空间细节更清晰 |
 | `parallax` | 缺失可用地标深度时侧移，比较不同位置的实拍关系 |
@@ -152,7 +174,7 @@ python scripts/experiment.py image-run --output outputs/image-001
 - 取景时使用近期与较早的实拍、最佳共视照片、执行状态、实际位移和每路相机的模型对应数量。每次请求最多 13 张图。旧 `reason` 保留在日志中，取景提示不回填旧理由或前轮预测的地标名称。
 - `search_budget` 默认 6，约束共视前的连续探索。用尽后重规划脱困标记，不伪造共视或对齐。`alignment_budget` 默认 6，从首次共视起约束取景调整。新设置需重新准备输出目录。
 - 失败方向只在原位置附近屏蔽接下来三轮。连续受阻两轮或可选标记少于两个时，清除历史屏蔽并重新做深度预检。若没有安全平移选项或连续尝试仍无法推进，底层仅转向来路或盲区，下一轮重取四路图像。上方没有相机，不执行无深度覆盖的垂直盲升。
-- 无进展期间最多尝试两次原地转向。仍不可行时，有共视记录则用已到达的最佳实拍进入下一阶段，始终没有共视则以 `scene_stalled` 失败退出。连续三轮布局或动作无效也会失败退出。退出不会写入成功停止。
+- 无进展期间最多尝试两次自动脱困转向。仍不可行时，有共视记录则用已到达的最佳实拍进入下一阶段，始终没有共视则以 `scene_stalled` 失败退出。连续三轮布局或动作无效也会失败退出。退出不会写入成功停止。
 
 ### 查询与证据
 
@@ -258,6 +280,8 @@ python scripts/experiment.py image-compare --baseline outputs/image-suite/runs/b
 python scripts/experiment.py image-review --output outputs/image-before
 python scripts/experiment.py image-review --output outputs/image-after
 ```
+
+在 `rows[].scene_diagnostics` 中，`choices.scan` 统计模型主动选择原地转向的次数，`scan_turns` 只统计执行成功的次数。可对照下一轮同框情况判断转向效果。`reference_scale_estimates` 和 `reference_scale_unavailable` 分别统计有、无可用尺度估计的共视报告。`reference_scale_coverage` 为前者占两者之和的比例，缺少报告时为 `null`。`reference_scale_directions` 和 `reference_scale_fallbacks` 分别列出估计方向与回退原因。
 
 在 `rows[].scene_diagnostics` 中按从 0 开始的轮号核对 `first_shared_iteration`、`mapping_start_iteration`、`replayed_frames`、`fragmented_frames`、`alignment_iteration`、`alignment_fallback` 和 `calibration_count`。对比 `choices` 与 `arrivals`，以及 `selected_mark_kinds` 与 `reached_mark_kinds`，可区分模型选了哪个动作和控制器实际抵达哪个位置。`recovery_triggers` 与 `recovery_turns` 记录重新规划原因与成功转向次数。旧版日志缺少原始观察尺度和相机分布时，这些字段保留为 `null`。跨源码版本可分别复核日志，严格配对实验仍要求同版源码。
 
