@@ -75,8 +75,8 @@ def _run(root):
     hashes = receipt['inputs']
     signature = dict(source={k: v for k, v in receipt['files'].items() if k != 'config.json'},
                      tasks=hashes[config['dataset']], images=[hashes[t['goal_image']] for t in rows],
-                     settings={k: config[k] for k in ('scene', 'model', 'vehicle', 'decisions', 'tool_mode',
-                                                       'alignment_budget', 'verification_budget', 'ref_fov')})
+                     settings={k: config.get(k) for k in ('scene', 'model', 'vehicle', 'decisions', 'tool_mode',
+                                                       'scene_window', 'search_budget', 'alignment_budget', 'verification_budget', 'ref_fov')})
     weights = (config['mapping_backend'], *(hashes[config[k]] if config.get(k) else None for k in WEIGHTS))
     return config['variant'], signature, weights, episodes
 

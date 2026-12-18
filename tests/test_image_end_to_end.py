@@ -14,7 +14,7 @@ from lightning_vln.core.image_goal.agent import History, ImageGoalPolicy
 from lightning_vln.core.image_goal.calibration import Calibration
 from lightning_vln.core.image_goal.variants import VARIANTS
 from portable_experiments import cli, core, image_goal as launcher
-from test_image_policy import Script, SideWorld, binding, nav, observe, scene
+from test_image_policy import Script, SideWorld, binding, layout, nav, observe, scene
 from test_image_replay import StationaryWorld
 
 
@@ -38,8 +38,10 @@ class EndToEndTests(unittest.TestCase):
         if phase == "navigation_decision":
             reply = dict(action="stop", view="front", vertical_direction=None, bbox=[425, 425, 575, 575],
                          reason="near", memory="candidate")
+        elif phase == "image_goal_layout":
+            reply = layout()
         elif phase == "image_goal_scene":
-            reply = scene()({})
+            reply = scene()(json.loads(body["messages"][1]["content"][0]["text"]))
         elif phase == "image_goal_identify":
             state = json.loads(body["messages"][1]["content"][0]["text"])
             target, = [r["id"] for r in state["entities"] if r["center"][0] < 4 and r["center"][0] > 2

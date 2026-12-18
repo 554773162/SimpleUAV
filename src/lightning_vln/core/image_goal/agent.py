@@ -12,8 +12,11 @@ from .calibration import calibrate, include_observations
 from .candidates import approach_options, travel_options
 from .evidence import Hypothesis, Proposal, audit, current_surface, location
 from .execution import Action, flight
+from .framing import framing_options
 from .mapping import InstanceMap
 from .marks import render_marks
+from .recovery import recovery_options, turn_for_visibility
+from .scene import SceneMemory, compare_layout
 from .variants import method
 from .waypoints import observation_waypoints
 
@@ -25,20 +28,28 @@ class History:
 
     def record(self, obs, decision, feedback):
         self.feedback = feedback
-        self.turns.append(dict(action=decision.action if decision else None,
-                               reason=decision.reason if decision else None, status=feedback["status"]))
+        action = decision.action if decision else None
+        record = dict(action=action, status=feedback["status"])
+        if "position_ned_m" in feedback:
+            delta = np.asarray(feedback["position_ned_m"]) - obs.position
+            record.update(displacement_ned_m=delta.round(3).tolist(), height_change_m=round(-float(delta[2]), 3))
+        if decision and action in ("approach", "observe", "stop"):
+            record["reason"] = decision.reason
+        self.turns.append(record)
 
 
 class ImageGoalPolicy:
     """一个回合一个实例。仅接收参考 RGB、真实观测和执行反馈。"""
 
     def __init__(self, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                 alignment_budget=6, verification_budget=3, variant="full"):
+                 alignment_budget=6, verification_budget=3, variant="full", scene_window=20, search_budget=6):
         self.model, self.reference, self.output, self.limits = model, reference, output, limits
         self.variant, self.method = variant, method(variant)
         self.first_binding = None
         self.ref_fov = ref_fov
         self.alignment_budget, self.verification_budget = alignment_budget, verification_budget
+        self.memory = SceneMemory(scene_window)
+        self.search_budget = search_budget
         self.next_mark = 1
         self.map = InstanceMap(segmenter=segmenter) if self.method.mapping else None
         self.mapping = False
@@ -53,9 +64,14 @@ class ImageGoalPolicy:
         # 校准会清空待处理变化。保留独立的只读窗口供模型回查飞行中的分裂和退役。
         self.recent_changes = deque(maxlen=64)
         self.change_count = 0
-        self.failed = deque(maxlen=8)
+        self.failures = deque(maxlen=8)
         self.step = 0
         self.trace = output / "tools.jsonl"
+
+    @property
+    def failed(self):
+        # repeated_direction 另行核对实际起点的局部距离。失败仅屏蔽接下来三轮。
+        return [(origin, direction) for step, origin, direction in self.failures if self.step - step <= 3]
 
     def log(self, event, **data):
         write_jsonl(self.trace, dict(iteration=self.step, event=event, **data))
@@ -74,7 +90,11 @@ class ImageGoalPolicy:
         images += photos or [("当前相机 " + name, v.rgb) for name, v in self.obs.views.items()]
         reply = tools.invoke(self.model, phase, self.step, prompt, fields, self.state | data, images,
                              exchange=exchange)
-        self.log(phase, call=reply)
+        if phase == "scene":
+            effect = data["mark_effects"].get(reply["waypoint_id"], {})
+            self.log(phase, call=reply, mark_kind=effect.get("kind"))
+        else:
+            self.log(phase, call=reply)
         return reply
 
     def _mark(self, options):
@@ -93,38 +113,95 @@ class ImageGoalPolicy:
 
     def _start_mapping(self):
         if self.method.mapping and not self.mapping:
+            cached = list(self.memory.frames)[:-1] if not self.method.late_mapping else []
             self.mapping = True
-            self.log("mapping_started")
+            self.log("mapping_started", replayed_frames=len(cached), replayed_steps=[i for i, _ in cached])
+            for _, frame in cached:
+                self.integrate(frame)
             self.integrate(self.obs)
 
+    def _finish_scene(self, view, fallback=False):
+        self.aligned, self.fallback = view, fallback
+        self.log("alignment", fallback=fallback, timestamp=int(view.timestamp))
+        self._start_mapping()
+        self.memory.frames.clear()
+
+    def _scene_options(self, relation, fragmented, can_align):
+        memory = self.memory
+        shared = self.best is not None
+        action = "match_view" if shared else "explore"
+
+        def propose():
+            if shared:
+                return framing_options(self.obs, memory.anchor, self.limits, self.failed, relation, fragmented)
+            return travel_options(self.obs, self.limits, self.failed, action)
+
+        photos, visible = self._mark(propose())
+        trigger = memory.recovery_trigger(visible, shared, self.search_budget)
+        if trigger and not can_align:
+            memory.search_steps = 0
+            self.failures.clear()
+            escape = recovery_options(self.obs, memory.trail, self.limits, action)
+            # 先画回退和抬高航点。重置的只是历史方向屏蔽，仍然逐段过深度保护。
+            options = escape if escape and trigger != "few_marks" else escape + propose()
+            photos, visible = self._mark(options)
+            self.log("recovery", trigger=trigger, marks=list(visible), stalled=memory.stalled)
+        return photos, visible, action, trigger if not can_align else None
+
     def _scene(self):
-        photos, visible = self._mark(travel_options(self.obs, self.limits, self.failed, "explore"))
-        ids = list(visible)
-        data = dict(mapping=self.mapping, match_steps=self.align_steps,
-                    marks={"explore": ids, "match_view": ids})
-        extra = [("此前最匹配的共视照片", self.best.rgb)] if self.best else []
-        response = self._call("scene", tools.SCENE, tools.scene_args(ids), data, extra, photos=photos)
-        if response["scene_shared"]:
+        memory = self.memory
+        memory.remember(self.step, self.obs, self.state["last_status"])
+        if memory.invalid >= 3:
+            self.log("recovery", trigger="invalid_reports", stalled=memory.stalled)
+            return Action("scene_stalled", "连续三轮取景报告或动作无效，保持悬停并结束失败回合")
+        history = memory.photos(self.best)
+        report = self._call("layout", tools.LAYOUT, tools.layout_args(),
+                            dict(recent_camera_counts=list(memory.distributions)), history)
+        evidence, anchor = compare_layout(report, self.obs)
+        self.log("scene_evidence", **evidence)
+        memory.distributions.append(dict(step=self.step, counts=evidence["camera_counts"]))
+        if evidence["scene_shared"]:
             if not self.method.late_mapping:
                 self._start_mapping()
-            candidate = self.obs.views[response["view"]]
-            if self.best is None or response["prefer_current"]:
+            candidate = self.obs.views[evidence["shared_view"]]
+            if self.best is None or report["prefer_current"]:
                 self.best = candidate
-            if response["action"] == "align":
-                self.aligned = candidate
-        if self.best is not None and self.aligned is None:
-            if self.align_steps >= self.alignment_budget:
-                self.fallback = True
-                self.aligned = self.best
-            else:
+            memory.anchor = anchor
+
+        # 在共视之前，独立的搜索预算负责触发重新取景，绝不伪造对齐。
+        can_align = evidence["can_align"]
+        if self.best is not None and self.align_steps >= self.alignment_budget:
+            if not can_align:
+                return self._finish_scene(self.best, fallback=True)
+            # 本轮布局报告已确认同框，预算不再允许新移动。不给模型发布会被丢弃的 W。
+            photos, visible, action, trigger = None, {}, "match_view", None
+        else:
+            photos, visible, action, trigger = self._scene_options(
+                report["relative_azimuth_and_scale"], evidence["fragmented"], can_align)
+        # 转身后至少给新画面一次选点机会，旧停滞计数不能覆盖刚恢复的通道。
+        if not can_align and (not visible or memory.stalled >= 4 + 2 * memory.turns):
+            if memory.turns >= 2:
+                if self.best is not None:
+                    return self._finish_scene(self.best, fallback=True)
+                return Action("scene_stalled", "多次重取景仍无可执行航段，结束失败回合")
+            memory.turns += 1
+            if self.best is not None:
                 self.align_steps += 1
-        if self.aligned is None:
-            if not visible:
-                raise ValueError("没有可见的探索航点，保持悬停重新观察")
-            return self._move(response, visible, None)
-        self.log("alignment", fallback=self.fallback, timestamp=int(self.aligned.timestamp))
-        self._start_mapping()
-        return None
+            return Action("recovery_turn", "原地转向查看来路或盲区，再以新深度规划")
+
+        marks = {action: list(visible)} if visible else {}
+        effects = {key: dict(kind=item["kind"], effect=item["effect"]) for key, item in visible.items()}
+        data = dict(**evidence, layout=report, mapping=self.mapping, match_steps=self.align_steps,
+                    recovery=trigger, marks=marks, mark_effects=effects)
+        response = self._call("scene", tools.SCENE, tools.scene_args(marks, can_align),
+                              data, history, photos=photos)
+        if response["action"] == "align":
+            return self._finish_scene(self.obs.views[report["view"]])
+        if self.best is not None:
+            self.align_steps += 1
+        else:
+            memory.search_steps += 1
+        return self._move(response, visible, None)
 
     def _regions(self, retry_pose):
         # 未做整图导航的对照组每轮使用当前前视图作视觉中介，不能声称已经对齐。
@@ -361,6 +438,8 @@ class ImageGoalPolicy:
         if not self.method.viewpoint:
             self._start_mapping()
         elif self.aligned is None:
+            # 不把此前的语言猜测、工具报错文本或场景名称送回取景模型。
+            self.state.pop("last_error")
             return self._scene()
         return None
 
@@ -378,6 +457,11 @@ class ImageGoalPolicy:
             self.changes.clear()
 
     def execute(self, world, obs, decision, limits, motion, trajectory):
+        if decision.action == "recovery_turn":
+            return turn_for_visibility(world, obs, self.memory.trail, trajectory)
+        if decision.action == "scene_stalled":
+            return dict(status="collision" if world.collided() else "scene_stalled",
+                        position_ned_m=world.position().tolist(), travel_m=0.)
         if decision.action == "stop":
             check = self._audit()
             position = world.position()
@@ -404,7 +488,7 @@ class ImageGoalPolicy:
             origin = np.asarray(result["position_ned_m"])
             delta = np.asarray(decision.xyz)-origin
             if np.linalg.norm(delta) > limits.arrival:
-                self.failed.append((origin, delta/np.linalg.norm(delta)))
+                self.failures.append((self.step, origin, delta/np.linalg.norm(delta)))
         if decision.action == "observe":
             self.observation_attempts += 1
         if decision.action == "observe" and result["status"] == "reached":
@@ -437,13 +521,14 @@ class ImageGoalPolicy:
 
 
 def run_image_goal(world, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                   alignment_budget=6, verification_budget=3, variant="full"):
+                   alignment_budget=6, verification_budget=3, variant="full", scene_window=20, search_budget=6):
     policy = ImageGoalPolicy(model, reference, output, limits, segmenter=segmenter, ref_fov=ref_fov,
                              alignment_budget=alignment_budget, verification_budget=verification_budget,
-                             variant=variant)
+                             variant=variant, scene_window=scene_window, search_budget=search_budget)
     if not policy.method.mapping:
         from .baseline import run_baseline
         return run_baseline(world, model, reference, output, limits,
                             viewpoint=policy if policy.method.viewpoint else None)
-    hooks = NavigationHooks(context_factory=History, execute_decision=policy.execute, summary_fields=policy.summary)
+    hooks = NavigationHooks(context_factory=History, execute_decision=policy.execute, summary_fields=policy.summary,
+                            terminal_statuses=("stop", "collision", "scene_stalled"))
     return run_agent(world, policy, "", output, limits, hooks=hooks)

@@ -28,7 +28,12 @@ def travel_options(obs, limits, failed, action):
             for scale in (1., .5, .25):
                 goal = obs.position + scale * limits.max_step_len * direction
                 if _clear(obs, goal, limits, failed):
-                    options.append(dict(action=action, xyz=goal.tolist()))
+                    item = dict(action=action, xyz=goal.tolist())
+                    if action == "explore":
+                        sector = {"front": "前方", "left": "左侧", "right": "右侧", "down": "下方"}[name]
+                        reach = "沿开阔方向扩大搜索范围" if scale == 1. else "短移到可见通道内再观察"
+                        item.update(kind="explore", effect=f"向{sector}{reach}")
+                    options.append(item)
                     break
     return options
 

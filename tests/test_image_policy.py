@@ -13,7 +13,7 @@ from lightning_vln.core.geometry import camera_rays
 from lightning_vln.core.image_goal.agent import History, ImageGoalPolicy, run_image_goal
 from lightning_vln.core.image_goal.evidence import Hypothesis, Proposal, audit
 from lightning_vln.core.image_goal.execution import Action, flight
-from test_image_replay import StationaryWorld
+from test_image_replay import StationaryWorld, layout
 
 
 class SideWorld(StationaryWorld):
@@ -56,8 +56,8 @@ def scene(action="align", shared=True, prefer=True):
     def reply(state):
         assert "position_ned_m" not in state
         mark = "" if action == "align" else state["marks"][action][0]
-        return dict(action=action, scene_shared=shared, view="front", prefer_current=prefer,
-                    waypoint_id=mark, reason="layout")
+        return dict(action=action, waypoint_id=mark, reason="layout")
+    reply.layout = layout(action, shared, prefer)
     return reply
 
 
@@ -76,7 +76,13 @@ def observe(state):
 
 class Script:
     def __init__(self, *replies):
-        self.replies = iter(replies)
+        # scene() 依次产生整图报告与标记选择。兜底及无航点时可以单独提供 layout()。
+        sequence = []
+        for reply in replies:
+            if hasattr(reply, "layout"):
+                sequence.append(reply.layout)
+            sequence.append(reply)
+        self.replies = iter(sequence)
         self.calls = []
 
     def _query(self, messages, schema, parser, iteration, phase, version):
@@ -102,11 +108,12 @@ class PolicyTests(unittest.TestCase):
         obs = self.world.observe()
         for v in obs.views.values():
             v.depth[:] = .5
-        reply = dict(action="unresolved", view="front", scene_shared=False, prefer_current=False,
-                     waypoint_id="", reason="blocked")
-        policy = self.policy(Script(reply))
-        with self.assertRaisesRegex(ValueError, "没有可见"):
-            policy.decide(History("", 0), obs, 0)
+        model = Script(layout("explore", shared=False, prefer=False))
+        policy = self.policy(model)
+        decision = policy.decide(History("", 0), obs, 0)
+        self.assertEqual(decision.action, "recovery_turn")
+        self.assertIsNone(decision.xyz)
+        self.assertEqual([phase for phase, _ in model.calls], ["image_goal_layout"])
         self.assertIsNone(policy.aligned)
         self.assertFalse(policy.mapping)
 
@@ -135,7 +142,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_separate_gates_and_best_reached_frame_at_alignment_budget(self):
         model = Script(scene("explore", shared=False), scene("match_view"),
-                       scene("match_view"), scene("match_view", prefer=False), binding(1), observe)
+                       scene("match_view"), layout("match_view", prefer=False), binding(1), observe)
         policy = self.policy(model, alignment_budget=2)
         for i in range(4):
             policy.decide(History("", 2), self.world.observe(), i)
@@ -143,7 +150,9 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(policy.revisions, int(i == 3))
         self.assertTrue(policy.fallback)
         self.assertEqual(policy.aligned.timestamp, 3)
-        self.assertEqual(policy.frames, 3)
+        self.assertEqual(policy.frames, 4)  # 首轮未共视的实拍帧在首次门控开启时补入。
+        choices = [s["marks"] for phase, s in model.calls if phase == "image_goal_scene"]
+        self.assertEqual([set(m) for m in choices], [{"explore"}, {"match_view"}, {"match_view"}])
 
     def test_model_chooses_side_view_and_split_revokes_pending_stop(self):
         def side(state):

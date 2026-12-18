@@ -61,6 +61,65 @@ class ImageGoalMetricsTests(unittest.TestCase):
             self.assertIsNone(metrics[field])
             self.assertEqual(count, 0)
 
+    def test_scene_gates_recovery_choices_and_executed_moves(self):
+        episode = self.add(0, [])
+        write(episode / 'summary.json', dict(episode_id='0', status='decision_limit', decisions=4, mapped_frames=9,
+                                             metric_protocol='uavon_image_goal_5m_v1'))
+        log(episode / 'tools.jsonl', [
+            dict(iteration=0, event='layout', call=dict(relative_azimuth_and_scale='unseen')),
+            dict(iteration=0, event='scene_evidence', scene_shared=False, fragmented=False),
+            dict(iteration=0, event='scene', call=dict(action='explore')),
+            dict(iteration=1, event='layout', call=dict(relative_azimuth_and_scale='too_close')),
+            dict(iteration=1, event='scene_evidence', scene_shared=True, fragmented=True),
+            dict(iteration=1, event='mapping_started', replayed_frames=1),
+            dict(iteration=1, event='scene', call=dict(action='match_view')),
+            dict(iteration=2, event='recovery', trigger='no_marks'),
+            dict(iteration=3, event='scene', call=dict(action='match_view')),
+            dict(iteration=3, event='alignment', fallback=True),
+            dict(iteration=3, event='calibration'),
+        ])
+        log(episode / 'decisions.jsonl', [
+            dict(iteration=0, decision=dict(action='explore'), execution=dict(status='reached')),
+            dict(iteration=1, decision=dict(action='match_view'), execution=dict(status='blocked')),
+            dict(iteration=2, decision=dict(action='recovery_turn'), execution=dict(status='recovery_turned')),
+            dict(iteration=3, decision=dict(action='approach'), execution=dict(status='reached')),
+        ])
+        scene = episode_diagnostics(episode)['scene_diagnostics']
+        self.assertEqual(scene['first_shared_iteration'], 1)
+        self.assertEqual(scene['mapping_start_iteration'], 1)
+        self.assertEqual(scene['replayed_frames'], 1)
+        self.assertEqual(scene['mapped_frames'], 9)
+        self.assertEqual(scene['fragmented_frames'], 1)
+        self.assertEqual(scene['alignment_iteration'], 3)
+        self.assertTrue(scene['alignment_fallback'])
+        self.assertEqual(scene['calibration_count'], 1)
+        self.assertEqual(scene['choices']['match_view'], 2)
+        self.assertEqual(scene['arrivals'], dict(explore=1, match_view=0))
+        self.assertEqual(scene['scale_counts'], dict(unseen=1, too_close=1))
+        self.assertEqual(scene['recovery_triggers'], dict(no_marks=1))
+        self.assertEqual(scene['recovery_turns'], 1)
+        self.add(1, [])
+        review = review_results(self.results)
+        self.assertEqual(review['rows'][0]['scene_diagnostics'], scene)
+        self.assertIsNone(review['rows'][1]['scene_diagnostics'])
+        totals = review['metrics']['scene_diagnostics']
+        for name in ('episodes_with_shared', 'episodes_with_alignment', 'fallback_episodes', 'episodes_with_mapping'):
+            self.assertEqual(totals[name], 1)
+        self.assertEqual(totals['choices'], scene['choices'])
+
+    def test_legacy_scene_without_any_shared_view(self):
+        episode = self.add(0, [])
+        log(episode / 'tools.jsonl', [
+            dict(iteration=i, event='scene', call=dict(action='explore' if i < 37 else 'unresolved',
+                                                       scene_shared=False)) for i in range(65)])
+        scene = episode_diagnostics(episode)['scene_diagnostics']
+        self.assertEqual(scene['choices'], dict(explore=37, match_view=0, align=0, unresolved=28))
+        self.assertEqual(scene['shared_frames'], 0)
+        self.assertEqual(scene['calibration_count'], 0)
+        for field in ('scale_counts', 'fragmented_frames', 'first_shared_iteration', 'mapping_start_iteration',
+                      'replayed_frames', 'alignment_iteration', 'recovery_turns', 'arrivals'):
+            self.assertIsNone(scene[field])
+
     def test_explicit_review_and_conditional_denominators(self):
         self.add(0, [1, 2, 2])
         self.add(1, [1, 1, 3], collision=True)

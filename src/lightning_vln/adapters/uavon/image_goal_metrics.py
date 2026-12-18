@@ -1,4 +1,5 @@
 """从已有 Image-Goal 回合记录复核导航和实例绑定。人工标注只在离线汇总时读取。"""
+from collections import Counter
 from hashlib import sha256
 import json
 import math
@@ -14,13 +15,78 @@ def _records(path, digest):
                 yield json.loads(line)
 
 
-def _trace(directory):
+def _scene_diagnostics(events, outcomes, mapped_frames):
+    """共视取判读字段，动作取工具调用，抵达必须另有同轮的执行记录。"""
+    calls = [(e['iteration'], e['call']) for e in events if e['event'] == 'scene']
+    checks = [e for e in events if e['event'] == 'scene_evidence']
+    evidence = checks or [dict(iteration=i, **call) for i, call in calls if 'scene_shared' in call]
+    shared = [e for e in evidence if e.get('scene_shared') is True]
+    scales = Counter(e['call']['relative_azimuth_and_scale'] for e in events
+                     if e['event'] == 'layout' and e['call'].get('relative_azimuth_and_scale'))
+    mapping = next((e for e in events if e['event'] == 'mapping_started'), {})
+    alignment = next((e for e in events if e['event'] == 'alignment'), {})
+    recovery = Counter(e['trigger'] for e in events
+                       if e['event'] == 'recovery' and isinstance(e.get('trigger'), str))
+    if not events and not mapped_frames:
+        return None
+    choices = Counter(call['action'] for _, call in calls)
+    kinds = [(e['iteration'], e['call']['action'], e['mark_kind']) for e in events
+             if e['event'] == 'scene' and e.get('mark_kind')]
+    chosen_kinds = Counter(kind for _, _, kind in kinds)
+    reached_kinds = Counter(kind for i, action, kind in kinds if outcomes.get(i) == (action, 'reached'))
+    selected = {(i, call['action']) for i, call in calls if call['action'] in ('explore', 'match_view')}
+    arrivals = Counter(action for i, action in selected if outcomes.get(i) == (action, 'reached'))
+    # 早期日志只有 scene_shared，缺少尺度和跨相机分布时不能补报零次。
+    return dict(first_shared_iteration=shared[0]['iteration'] if shared else None,
+                shared_frames=len(shared) if evidence else None,
+                mapping_start_iteration=mapping.get('iteration'), mapped_frames=mapped_frames,
+                replayed_frames=mapping.get('replayed_frames'),
+                alignment_iteration=alignment.get('iteration'), alignment_fallback=alignment.get('fallback'),
+                fragmented_frames=sum(e['fragmented'] is True for e in checks) if checks else None,
+                scale_counts=dict(scales) if scales else None,
+                choices={a: choices[a] for a in ('explore', 'match_view', 'align', 'unresolved')}
+                if calls or checks else None,
+                arrivals={a: arrivals[a] for a in ('explore', 'match_view')} if outcomes and (calls or checks) else None,
+                selected_mark_kinds=dict(chosen_kinds) if kinds or checks else None,
+                reached_mark_kinds=dict(reached_kinds) if outcomes and (kinds or checks) else None,
+                recovery_triggers=dict(recovery) if checks or recovery else None,
+                recovery_turns=sum(v == ('recovery_turn', 'recovery_turned') for v in outcomes.values())
+                if outcomes and (checks or recovery) else None,
+                calibration_count=sum(e['event'] == 'calibration' for e in events) if events else None)
+
+
+def _scene_totals(rows):
+    scenes = [row['scene_diagnostics'] for row in rows if row.get('scene_diagnostics')]
+    if not scenes:
+        return None
+    result = dict(episodes_with_shared=sum(s['first_shared_iteration'] is not None for s in scenes),
+                  episodes_with_mapping=sum(s['mapping_start_iteration'] is not None for s in scenes),
+                  episodes_with_alignment=sum(s['alignment_iteration'] is not None for s in scenes),
+                  fallback_episodes=sum(s['alignment_fallback'] is True for s in scenes))
+    for field in ('shared_frames', 'mapped_frames', 'replayed_frames', 'fragmented_frames',
+                  'recovery_turns', 'calibration_count'):
+        values = [s[field] for s in scenes if s[field] is not None]
+        result[field] = sum(values) if values else None
+    for field in ('choices', 'arrivals', 'recovery_triggers', 'scale_counts', 'selected_mark_kinds', 'reached_mark_kinds'):
+        values = [s[field] for s in scenes if s[field] is not None]
+        counts = Counter()
+        for value in values:
+            counts.update(value)
+        result[field] = dict(counts) if values else None
+    return result
+
+
+def _trace(directory, summary):
     digest = sha256()
     decisions = actions = arrivals = 0
     travel = 0.
+    outcomes, events = {}, []
     for step in _records(directory / 'decisions.jsonl', digest):
         decisions += 1
-        if (step['decision'] or {}).get('action') == 'observe':
+        action = (step['decision'] or {}).get('action')
+        if 'iteration' in step and (step.get('execution') or {}).get('status'):
+            outcomes[step['iteration']] = (action, step['execution']['status'])
+        if action == 'observe':
             actions += 1
             execution = step['execution']
             arrivals += execution['status'] == 'reached'
@@ -32,6 +98,11 @@ def _trace(directory):
 
     bindings, candidates = [], []
     for event in _records(directory / 'tools.jsonl', digest):
+        if event['event'] == 'calibration':
+            # 只做次数统计，避免整回合保留每版地图的投影区域。
+            events.append(dict(event='calibration'))
+        elif event['event'] in ('layout', 'scene_evidence', 'scene', 'mapping_started', 'alignment', 'recovery'):
+            events.append(event)
         if event['event'] == 'binding':
             if not bindings:
                 candidates = event['candidates']
@@ -42,6 +113,7 @@ def _trace(directory):
             continue
         bindings.append(dict(iteration=event['iteration'], current_id=key, correct=None))
     row = dict(decisions_logged=decisions, observe_actions=actions, observe_arrivals=arrivals,
+               scene_diagnostics=_scene_diagnostics(events, outcomes, summary.get('mapped_frames')),
                observe_travel_m=travel, initial_candidates=candidates,
                initial_id=bindings[0]['current_id'] if bindings else None,
                final_id=bindings[-1]['current_id'] if bindings else None,
@@ -61,7 +133,8 @@ def _switches(bindings):
 
 def episode_diagnostics(episode_dir: Path) -> dict:
     """无标注的回合日志计数，不接收评测输入。"""
-    return _trace(episode_dir)[0]
+    summary = episode_dir / 'summary.json'
+    return _trace(episode_dir, json.loads(summary.read_bytes()) if summary.exists() else {})[0]
 
 
 def _validate(reviews, template):
@@ -91,7 +164,7 @@ def navigation_metrics(rows):
     metrics = dict(total_finished=len(rows), collision_rate=sum(r['status'] == 'collision' for r in rows) / len(rows),
                    observation_frequency=actions / decisions if decisions else None,
                    mean_observe_travel_m=sum(r['observe_travel_m'] for r in rows) / len(rows),
-                   observe_actions=actions, decisions_logged=decisions)
+                   observe_actions=actions, decisions_logged=decisions, scene_diagnostics=_scene_totals(rows))
     # 与在线汇总保持同一分母，缺失最短路径不以直线距离替代。
     if not any('success' in r for r in rows):
         return metrics
@@ -136,7 +209,7 @@ def review_results(results_dir: Path, labels_path: Path | None = None) -> dict:
         if not eid.strip() or eid in seen:
             raise ValueError('实验回合编号为空或重复')
         seen.add(eid)
-        row, bindings, digest = _trace(directory)
+        row, bindings, digest = _trace(directory, summary)
         if row['decisions_logged'] != summary.get('decisions', row['decisions_logged']):
             raise ValueError('决策记录与回合结算数量不一致')
         if row['final_id'] != summary.get('bound_instance_id', row['final_id']):

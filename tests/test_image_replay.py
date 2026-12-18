@@ -63,6 +63,20 @@ class StationaryWorld:
         pass
 
 
+def layout(action="align", shared=True, prefer=True):
+    """独立于航点、实例 ID 和标注点的两要素取景报告。"""
+    elements = [dict(name="red patch", layer="foreground", side="center"),
+                dict(name="grey plane", layer="background", side="left")]
+    detections = [
+        dict(name=item["name"], cameras=["front"] if shared else [], bbox=box if shared else [],
+             evidence=item["name"] + " in front camera" if shared else "not seen")
+        for item, box in zip(elements, [[425, 425, 575, 575], [50, 100, 300, 700]])]
+    relation = ("aligned" if action == "align" else "side_or_above") if shared else "unseen"
+    return dict(ref_elements=elements, observed_element_camera_map=detections,
+                relative_azimuth_and_scale=relation, view="front", prefer_current=prefer,
+                layout_comparison="patch in front of plane" if shared else "neither region visible")
+
+
 class ImageReplayTests(unittest.TestCase):
     def play(self, distance, *, decisions=2):
         world = StationaryWorld()
@@ -72,8 +86,8 @@ class ImageReplayTests(unittest.TestCase):
                     conflict='', label='red object', description='clear boundary', reason='in front')
         stop = dict(action='stop', waypoint_id='', reason='close enough')
         replies = [
-            ('scene', dict(action='align', scene_shared=True, view='front', prefer_current=True,
-                           waypoint_id='', reason='same view')),
+            ('layout', layout()),
+            ('scene', dict(action='align', waypoint_id='', reason='same view')),
             ('identify', bind),
             ('navigate', stop),
             ('identify', bind),
@@ -87,21 +101,33 @@ class ImageReplayTests(unittest.TestCase):
             self.assertEqual(response_schema['name'], 'image_goal_' + phase)
             phases.append(phase)
             properties = response_schema['schema']['properties']
-            self.assertIn(reply['action'], properties['action']['enum'])
+            if phase != 'layout':
+                self.assertIn(reply['action'], properties['action']['enum'])
             messages = body['messages']
             content = messages[1]['content']
             state = json.loads(content[0]['text'])
             for marker in ('staged-private', str(distance), 'geodesic_distance', 'true_name', 'goal_image'):
                 self.assertNotIn(marker, json.dumps(messages, ensure_ascii=False))
-            if phase == 'scene':
+            if phase in ('layout', 'scene'):
                 self.assertNotIn('id', properties)
+                self.assertNotIn('scene_shared', properties)
+                if phase == 'layout':
+                    self.assertNotIn('marks', state)
+                    self.assertNotIn('waypoint_id', properties)
+                    self.assertGreaterEqual(properties['ref_elements']['minItems'], 2)
+                else:
+                    self.assertNotIn('explore', properties['action']['enum'])
+                    self.assertNotIn('explore', state['marks'])
                 self.assertFalse({'regions', 'binding', 'entities', 'audit'}.intersection(state))
                 self.assertNotIn('目标', messages[0]['content'])
                 self.assertNotIn('寻找其中的同一物体实例', str(messages))
                 images = [part['image_url']['url'] for part in content if part['type'] == 'image_url']
                 self.assertEqual(len(images), 5)  # 参考图及四路实拍图，不包含俯视示意图
-                for url in images:
-                    self.assertNotIn(b'staged-private', base64.b64decode(url.split(',')[1]))
+                pixels = [base64.b64decode(url.split(',')[1]) for url in images]
+                if phase == 'layout':
+                    self.assertEqual(pixels[1:], [rgb for rgb, _, _ in world.frames.values()])
+                for image in pixels:
+                    self.assertNotIn(b'staged-private', image)
             else:
                 if phase == 'identify':
                     self.assertTrue(any(r.get('status') == 'live_only' and r['bbox'] is None
@@ -137,7 +163,7 @@ class ImageReplayTests(unittest.TestCase):
             with patch.object(adapter, 'AirSimWorld', return_value=world), \
                     patch.object(adapter.VLM, '_http_json', side_effect=respond):
                 metrics = adapter.run(launcher.configure(root / 'config.json'), root / 'results')
-            self.assertEqual(phases, ['scene'] + ['identify', 'navigate'] * decisions)
+            self.assertEqual(phases, ['layout', 'scene'] + ['identify', 'navigate'] * decisions)
             self.assertEqual(len(set(bindings)), 1)
             self.assertGreaterEqual(world.time, decisions)
             episode = root / 'results/episode_0000'

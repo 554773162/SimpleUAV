@@ -18,7 +18,8 @@ class _ViewpointFirst:
         self.model = model
         self.native = Context(REQUEST, limits.history_turns)
         self.hooks = NavigationHooks(context_factory=History, execute_decision=viewpoint.execute,
-                                     after_execution=self.record, summary_fields=viewpoint.summary)
+                                     after_execution=self.record, summary_fields=viewpoint.summary,
+                                     terminal_statuses=("stop", "collision", "scene_stalled"))
 
     def decide(self, history, observation, iteration):
         if self.hooks.execute_decision is not None:

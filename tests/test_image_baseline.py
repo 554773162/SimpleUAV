@@ -9,7 +9,7 @@ from lightning_vln.core.agent import Limits
 from lightning_vln.core.context import image_content
 from lightning_vln.core.image_goal.agent import run_image_goal
 from lightning_vln.core.vlm import VLM
-from test_image_policy import SideWorld, scene
+from test_image_policy import SideWorld, layout, scene
 
 
 class ImageBaselineTests(unittest.TestCase):
@@ -32,12 +32,11 @@ class ImageBaselineTests(unittest.TestCase):
             name = body["response_format"]["json_schema"]["name"]
             messages = body["messages"]
             phases.append(name)
-            if name == "image_goal_scene":
+            if name in ("image_goal_layout", "image_goal_scene"):
                 self.assertNotIn("目标参考图", str(messages))
                 state = json.loads(messages[1]["content"][0]["text"])
-                reply = scene(replies[len(phases)-1])(state)
-                if reply["action"] == "match_view":
-                    reply["waypoint_id"] = state["marks"]["match_view"][1]
+                action = replies[phases.count("image_goal_layout")-1]
+                reply = layout(action) if name == "image_goal_layout" else scene(action)(state)
             else:
                 self.assertEqual(name, "navigation_decision")
                 self.assertEqual(messages[1]["content"][1], image_content(self.photo))
@@ -77,7 +76,7 @@ class ImageBaselineTests(unittest.TestCase):
 
     def test_viewpoint_and_baseline_share_one_budget_and_flight_log(self):
         result, phases, seen, records = self.replay(["match_view", "align"], viewpoint=True)
-        self.assertEqual(phases, ["image_goal_scene", "image_goal_scene", "navigation_decision"])
+        self.assertEqual(phases, ["image_goal_layout", "image_goal_scene"] * 2 + ["navigation_decision"])
         self.assertEqual([s["decision"]["action"] for s in records], ["match_view", "stop"])
         self.assertEqual(result["decisions"], 2)
         self.assertEqual(result["mapped_frames"], 0)
@@ -87,13 +86,13 @@ class ImageBaselineTests(unittest.TestCase):
 
     def test_alignment_hands_off_once_even_if_native_stop_is_rejected(self):
         result, phases, seen, _ = self.replay(["align"], viewpoint=True, views=("right", "front"))
-        self.assertEqual(phases, ["image_goal_scene", "navigation_decision", "navigation_decision"])
+        self.assertEqual(phases, ["image_goal_layout", "image_goal_scene", "navigation_decision", "navigation_decision"])
         self.assertEqual(seen[1]["last_execution"]["status"], "stop_rejected_too_far")
         self.assertEqual(seen[1]["search_memory_unverified"], "candidate")
         self.assertEqual(result["status"], "stop")
 
     def test_no_free_native_step_when_alignment_consumes_budget(self):
         result, phases, _, _ = self.replay(["match_view"], viewpoint=True, budget=1)
-        self.assertEqual(phases, ["image_goal_scene"])
+        self.assertEqual(phases, ["image_goal_layout", "image_goal_scene"])
         self.assertEqual(result["status"], "decision_limit")
         self.assertEqual(result["mapped_frames"], 0)

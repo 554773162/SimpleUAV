@@ -2,15 +2,18 @@
 import json
 
 # 只暴露动作真正消耗的参数。每个决策动作都要求给出简短的可见依据。
-_SCENE = ("scene_shared", "view")
 _MOVE = ("waypoint_id",)
 _EVIDENCE = ("id", "appearance", "ownership", "label", "description")
 _SPECS = {
+    "layout": {
+        "report_layout": ("逐项报告空间对应和取景尺度，不选择动作。",
+                          ("ref_elements", "observed_element_camera_map", "relative_azimuth_and_scale",
+                           "layout_comparison", "view", "prefer_current")),
+    },
     "scene": {
-        "explore": ("选择当前图中的位置探索，报告是否已共视。", _SCENE + ("prefer_current",) + _MOVE),
-        "match_view": ("场景已共视，就近调整取景方位。", _SCENE + ("prefer_current",) + _MOVE),
-        "unresolved": ("无可见航点且尚未对齐，保持悬停。", _SCENE + ("prefer_current",)),
-        "align": ("确认实际相机中已有匹配布局和遮挡顺序的画面。", _SCENE),
+        "explore": ("尚未共视，选择开阔方向寻找参照。", _MOVE),
+        "match_view": ("围绕已确认的参照调整方位或取景范围。", _MOVE),
+        "align": ("确认同一实拍中的完整布局与遮挡顺序。", ()),
     },
     "identify": {
         "bind": ("将参考图主体暂时绑定到可见 ID，未确认的条件为 unknown。", _EVIDENCE),
@@ -40,7 +43,7 @@ _SPECS = {
 
 def function_specs(phase, fields, marks):
     """只发布当前阶段的白名单和动态 ID 集合。函数声明与 JSON 模式复用字段约束。"""
-    names = fields["action"]["enum"] if "action" in fields else ["report_description"]
+    names = fields["action"]["enum"] if "action" in fields else list(_SPECS[phase])
     specs = []
     for name in names:
         description, keys = _SPECS[phase][name]
@@ -51,8 +54,6 @@ def function_specs(phase, fields, marks):
             properties["id"] = {"type": "integer", "enum": [i for i in fields["id"]["enum"] if i]}
         if name in marks:
             properties["waypoint_id"] = {"type": "string", "enum": marks[name]}
-        if name in ("align", "match_view"):
-            properties["scene_shared"] = {"type": "boolean", "enum": [True]}
         if phase == "identify" and name in ("bind", "defer"):
             properties.update({key: {"type": "string", "enum": ["supported", "unknown"]}
                                for key in ("appearance", "ownership")})
@@ -73,11 +74,11 @@ def decode(call, phase, functions, data, unique_pairs):
     args = json.loads(fn["arguments"], object_pairs_hook=unique_pairs)
     if not isinstance(args, dict) or set(args) != set(spec["parameters"]["required"]):
         raise ValueError("函数参数与本轮声明不一致")
-    if phase == "describe":
+    if phase in ("describe", "layout"):
         return args
     if phase == "identify":
         defaults = dict(id=0, appearance="unknown", ownership="unknown", conflict="",
                         label="", description="")
     else:
-        defaults = dict(waypoint_id="", prefer_current=True) if phase == "scene" else dict(id=0, waypoint_id="")
+        defaults = dict(waypoint_id="") if phase == "scene" else dict(id=0, waypoint_id="")
     return {"action": name, **defaults, **args}

@@ -11,6 +11,8 @@
   "airsim_port": 30100,
   "vehicle": "Drone_1",
   "decisions": 100,
+  "scene_window": 20,
+  "search_budget": 6,
   "alignment_budget": 6,
   "verification_budget": 3,
   "ref_fov": null,

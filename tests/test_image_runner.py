@@ -33,7 +33,7 @@ class ImageRunnerTests(unittest.TestCase):
     def test_input_validation(self):
         for field in (dict(goal_image=self.image.name), dict(success_distance=20),
                       dict(decisions=True), dict(ref_fov=180), dict(benchmark='uavon'),
-                      dict(variant='other'), dict(variant=[]), dict(tool_mode='auto')):
+                      dict(scene_window=0), dict(search_budget=False), dict(variant='other'), dict(variant=[]), dict(tool_mode='auto')):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 core.save(self.path, self.cfg | field)
                 launcher.configure(self.path)
@@ -134,7 +134,8 @@ class ImageRunnerTests(unittest.TestCase):
             self.assertEqual(limits.stop_distance, 5.0)
             self.assertIsNone(model.goal_image)
             self.assertFalse(model.current_target_evidence)
-            self.assertEqual(set(kwargs), {'variant', 'segmenter', 'ref_fov', 'alignment_budget', 'verification_budget'})
+            self.assertEqual(set(kwargs), {'variant', 'segmenter', 'ref_fov', 'alignment_budget',
+                                           'verification_budget', 'scene_window', 'search_budget'})
             self.assertEqual(kwargs['variant'], self.cfg.get('variant', 'full'))
             self.assertIs(kwargs['segmenter'], segmenter)
             self.assertNotIn(b'private-label', reference)

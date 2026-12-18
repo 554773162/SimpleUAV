@@ -9,7 +9,7 @@ from lightning_vln.core.agent import Limits
 from lightning_vln.core.image_goal.agent import History, ImageGoalPolicy, run_image_goal
 from lightning_vln.core.vlm import VLM
 from test_image_functions import answer
-from test_image_policy import Script, SideWorld, binding, nav, observe, scene
+from test_image_policy import Script, SideWorld, binding, layout, nav, observe, scene
 
 
 class Trace(Script):
@@ -89,7 +89,7 @@ class VariantTests(unittest.TestCase):
     def test_no_viewpoint_retains_observation_and_provisional_stop(self):
         model = Trace(binding(1), nav("stop"), binding(1), nav("stop"))
         result = self.play("no_viewpoint", model)
-        self.assertNotIn("image_goal_scene", [name for name, _ in model.calls])
+        self.assertFalse({"image_goal_layout", "image_goal_scene"}.intersection(name for name, _ in model.calls))
         self.assertEqual(result["mapped_frames"], 2)
         self.assertEqual([s["audit"]["stage"] for s in model.navigation], ["propose", "confirm"])
         self.assertIn("plan_observation", model.navigation[0]["allowed_actions"])
@@ -99,7 +99,7 @@ class VariantTests(unittest.TestCase):
     def test_late_mapping_starts_only_after_alignment_or_fallback(self):
         for fallback in (False, True):
             with self.subTest(fallback=fallback):
-                model = Trace(scene("match_view"), scene("match_view" if fallback else "align"),
+                model = Trace(scene("match_view"), layout("match_view") if fallback else scene(),
                               binding(1), nav("stop"))
                 policy = ImageGoalPolicy(model, self.photo, self.root, self.limits,
                                          variant="late_mapping", alignment_budget=1)
@@ -166,7 +166,7 @@ class VariantTests(unittest.TestCase):
     def test_direct_stop_keeps_both_gates_and_observation(self):
         model = Trace(scene(), binding(1), nav("stop"))
         result = self.play("direct_stop", model)
-        self.assertEqual(model.calls[0][0], "image_goal_scene")
+        self.assertEqual([name for name, _ in model.calls[:2]], ["image_goal_layout", "image_goal_scene"])
         self.assertEqual(result["decisions"], 1)
         self.assertEqual(result["mapped_frames"], 1)
         self.assertIn("observe", model.navigation[0]["marks"])

@@ -13,7 +13,7 @@ BENCHMARK = 'uavon-image-goal'
 WEIGHTS = ('sam_checkpoint', 'clip_checkpoint')
 DEFAULTS = dict(variant='full', base_url='http://127.0.0.1:8000/v1', airsim_host='127.0.0.1',
                 airsim_port=30100, vehicle='Drone_1', decisions=100, ref_fov=None,
-                alignment_budget=6, verification_budget=3, sam_checkpoint=None,
+                scene_window=20, search_budget=6, alignment_budget=6, verification_budget=3, sam_checkpoint=None,
                 clip_checkpoint=None, sam_device='cuda', tool_mode='json_schema')
 
 
@@ -57,7 +57,7 @@ def configure(path, *, check_weights=True):
     if (url.scheme not in ('http', 'https') or not url.hostname or url.username is not None
             or url.query or url.fragment):
         raise ValueError('base_url 需要不含凭据和查询参数的 HTTP(S) 地址')
-    for key in ('decisions', 'alignment_budget', 'verification_budget', 'airsim_port'):
+    for key in ('decisions', 'scene_window', 'search_budget', 'alignment_budget', 'verification_budget', 'airsim_port'):
         if type(cfg[key]) is not int or cfg[key] < 1 or (key == 'airsim_port' and cfg[key] > 65535):
             raise ValueError(f'{key} 必须是有效正整数')
     fov = cfg['ref_fov']

@@ -13,7 +13,7 @@ from lightning_vln.core.image_goal import tools
 from lightning_vln.core.image_goal.agent import History, ImageGoalPolicy
 from lightning_vln.core.vlm import VLM
 from portable_experiments import core, image_goal as launcher
-from test_image_replay import StationaryWorld
+from test_image_replay import StationaryWorld, layout
 
 
 def answer(name, args, key="call_1"):
@@ -109,6 +109,78 @@ class FunctionTests(unittest.TestCase):
             reply = tools.invoke(self.model, "identify", 0, tools.IDENTIFY, fields, {}, [])
         self.assertEqual((reply["id"], reply["appearance"], reply["ownership"]), (0, "unknown", "unknown"))
 
+    def test_layout_must_cover_multiple_distinct_elements_before_any_action(self):
+        world = StationaryWorld()
+        world.prepare(np.zeros(3), None)
+        valid = layout()
+        first, second = valid["observed_element_camera_map"]
+        invalid = [
+            dict(valid, ref_elements=valid["ref_elements"][:1], observed_element_camera_map=[first]),
+            dict(valid, observed_element_camera_map=[first, first]),
+            dict(valid, observed_element_camera_map=[first, dict(second, cameras=["rear"])]),
+            dict(valid, observed_element_camera_map=[first, dict(second, bbox=[900, 0, 100, 200])]),
+            dict(valid, scene_shared=True),
+        ]
+        for mode in ("json_schema", "function_calling"):
+            self.model.image_goal_tool_mode = mode
+            for report in invalid:
+                with self.subTest(mode=mode, report=report):
+                    policy = ImageGoalPolicy(self.model, world.frames["front"][0], self.root, Limits())
+                    reply = (answer("report_layout", report) if mode == "function_calling" else
+                             dict(choices=[dict(finish_reason="stop", message=dict(content=json.dumps(report)))]))
+                    with patch.object(self.model, "_http_json", return_value=reply) as http:
+                        with self.assertRaises(ValueError):
+                            policy.decide(History("", 2), world.observe(), 0)
+                    self.assertEqual(http.call_count, 2)
+                    self.assertFalse(policy.mapping)
+                    self.assertIsNone(policy.aligned)
+
+    def test_fragmented_layout_opens_mapping_but_only_offers_view_matching(self):
+        world = StationaryWorld()
+        world.prepare(np.zeros(3), None)
+        # 主观方位判断已对齐，但要素没有共同实拍相机，第二道门应保持关闭。
+        report = layout()
+        report["observed_element_camera_map"][1].update(cameras=["right"], evidence="plane in right camera")
+
+        def respond(request):
+            body = json.loads(request.data)
+            state = json.loads(body["messages"][1]["content"][0]["text"])
+            functions = {t["function"]["name"]: t["function"]["parameters"] for t in body.get("tools", [])}
+            if "marks" in state:
+                self.assertTrue(state["scene_shared"])
+                self.assertTrue(state["fragmented"])
+                self.assertFalse(state["can_align"])
+                self.assertEqual(set(state["marks"]), {"match_view"})
+                self.assertIn("reframe", json.dumps(state["mark_effects"]))
+            if functions:
+                if "report_layout" in functions:
+                    self.assertEqual(set(functions), {"report_layout"})
+                    return answer("report_layout", report)
+                self.assertEqual(set(functions), {"match_view"})
+                allowed = functions["match_view"]["properties"]["waypoint_id"]["enum"]
+                self.assertEqual(allowed, state["marks"]["match_view"])
+                return answer("match_view", dict(waypoint_id=allowed[0], reason="restore context"))
+            schema = body["response_format"]["json_schema"]
+            if schema["name"] == "image_goal_layout":
+                result = report
+            else:
+                self.assertEqual(schema["name"], "image_goal_scene")
+                self.assertEqual(schema["schema"]["properties"]["action"]["enum"], ["match_view"])
+                result = dict(action="match_view", waypoint_id=state["marks"]["match_view"][0],
+                              reason="restore context")
+            return dict(choices=[dict(finish_reason="stop", message=dict(content=json.dumps(result)))])
+
+        for mode in ("json_schema", "function_calling"):
+            self.model.image_goal_tool_mode = mode
+            policy = ImageGoalPolicy(self.model, world.frames["front"][0], self.root, Limits())
+            with self.subTest(mode=mode), patch.object(self.model, "_http_json", side_effect=respond) as http:
+                decision = policy.decide(History("", 2), world.observe(), 0)
+                self.assertEqual(http.call_count, 2)
+                self.assertEqual(decision.action, "match_view")
+                self.assertTrue(policy.mapping)
+                self.assertIsNone(policy.aligned)
+                self.assertEqual(policy.revisions, 0)
+
     def test_model_can_choose_approach_for_distant_uncertain_appearance(self):
         world = StationaryWorld()
         world.prepare(np.zeros(3), None)
@@ -120,8 +192,10 @@ class FunctionTests(unittest.TestCase):
             body = json.loads(request.data)
             specs = {t["function"]["name"]: t["function"] for t in body["tools"]}
             state = json.loads(body["messages"][1]["content"][0]["text"])
+            if "report_layout" in specs:
+                return answer("report_layout", layout())
             if "align" in specs:
-                return answer("align", dict(view="front", scene_shared=True, reason="layout"))
+                return answer("align", dict(reason="layout"))
             if "bind" in specs:
                 key, = [r["id"] for r in state["regions"] if r.get("depth_m", 100.) < 9.]
                 return answer("bind", dict(id=key, label="red region", description="too small",
@@ -155,7 +229,7 @@ class FunctionTests(unittest.TestCase):
         core.save(self.root / "tasks.json", [row])
         core.save(self.root / "cfg.json", cfg)
         config = launcher.configure(self.root / "cfg.json")
-        events = ["align", "bind", "map_changes", "inspect_evidence", "describe", "report_description",
+        events = ["report_layout", "align", "bind", "map_changes", "inspect_evidence", "describe", "report_description",
                   "localize", "stop", "bind", "stop"]
         calls = []
         target = None
@@ -178,10 +252,17 @@ class FunctionTests(unittest.TestCase):
             self.assertEqual("stop" in specs, "audit" in state)
             self.assertFalse({"reposition", "propose_stop"}.intersection(specs))
             args = dict(reason="visible")
-            if name == "align":
-                self.assertEqual(set(specs), {"explore", "match_view", "align"})
+            if name == "report_layout":
+                self.assertEqual(set(specs), {"report_layout"})
                 self.assertNotIn("目标", messages[0]["content"])
-                args.update(scene_shared=True, view="front")
+                self.assertNotIn("marks", state)
+                self.assertNotIn("scene_shared", params["properties"])
+                args = layout()
+            elif name == "align":
+                self.assertNotIn("explore", specs)
+                self.assertTrue(set(specs) <= {"match_view", "align"})
+                self.assertNotIn("目标", messages[0]["content"])
+                self.assertEqual(params["required"], ["reason"])
             elif name == "bind":
                 target, = [r["id"] for r in state["regions"] if r.get("depth_m", 100.) < 4.]
                 args.update(id=target, label="red", description="foreground",

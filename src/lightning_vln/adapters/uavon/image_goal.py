@@ -107,6 +107,7 @@ def run(config, output):
                         image_goal_tool_mode=config.get('tool_mode', 'json_schema'))
             summary = run_image_goal(
                 world, model, rgb, episode, limits, variant=variant, segmenter=segmenter, ref_fov=config['ref_fov'],
+                scene_window=config.get('scene_window', 20), search_budget=config.get('search_budget', 6),
                 alignment_budget=config['alignment_budget'], verification_budget=config['verification_budget'])
             if world.collided():
                 summary['status'] = 'collision'

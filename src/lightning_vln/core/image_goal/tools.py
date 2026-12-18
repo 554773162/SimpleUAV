@@ -6,12 +6,26 @@ import json
 from lightning_vln.core.context import image_content
 
 
-VERSION = "image_goal_marks_v4"
-SCENE = """仅比较整图取景。用地标相对位置、透视和遮挡顺序判断当前哪个相机最像参考图，填入 view。
-确有场景级共视才设 scene_shared=true。尚未共视时 explore。已经共视但方位不符时 match_view，就近调整。
-两个移动动作都从图中复制一个 W 标记给 waypoint_id。若有历史共视照片，当前视图更匹配才设 prefer_current=true。
-只有已实拍到匹配方位、布局和遮挡顺序的画面才 align，此时不移动。无需返回原拍照点。
-若没有可见标记且尚未对齐，选 unresolved，保持悬停。"""
+VERSION = "image_goal_framing_v5"
+LAYOUT = """只比较完整取景。先看原始参考照片，再核对当前前、左、右、下四幅未标记实拍。
+ref_elements 列出参考图中 2 至 4 个不同空间参照，可包括前方小结构、道路、地平线或背景建筑。
+按可见边界区分相互重叠的区域，分别填写 name、景深层 layer、横向位置 side。不要添加看不见的物体。
+observed_element_camera_map 逐项复用 name。仅有当前实拍支持同一处地标时才列出 cameras，列举所有能确认的相机。
+角度不同、仅见侧面或顶部也可确认地标。单纯同类或历史照片中出现不算。evidence 给出具体可见依据。
+bbox 是 cameras 首个相机中的 0–1000 xyxy 框，难以框定用 []。未看到或不确定时 cameras 和 bbox 均填 []。
+layout_comparison 比较参考图与当前画面的前后遮挡、相对方位、共同入镜范围，说明靠近或拉远将改变什么。
+relative_azimuth_and_scale 选 unseen（无对应）、too_far（过远）、side_or_above（侧方或上方）、
+too_close（过近，需恢复整体）、partial（局部对应）、aligned（同一实拍里布局、方位与遮挡顺序均吻合）。
+view 填当前最有助于恢复构图的相机，prefer_current 表示它比此前保留的共视照片更接近参考构图。
+历史只是取景变化的证据，始终重新核对原始画面。此轮不选航点。"""
+
+SCENE = """基于本轮分区对应、实拍图和标记的预期作用，决定如何恢复参考图的整体取景。
+尚无已确认参照时用 explore 寻找视野开阔的观察位置。已有参照后用 match_view，比较绕行和调节取景范围的效果。
+若历史已共视但本轮暂时失去参照，继续用 match_view 恢复取景。以本轮 marks 为准。
+fragmented 表示已对应的要素分散在不同相机。优先比较能恢复同框的拉远、侧移或抬高位置。
+不要因单个结构相似就不断靠近。过远时可缩短距离，过近时考虑退出局部空间。恢复航点也只选当前可见编号。
+已在同一相机确认整体方位、布局和遮挡顺序一致才能 align，无需回到原拍照点。
+reason 简述该选择相对其他可行位置能保留或恢复哪些空间关系。"""
 
 _REFERENCE = """根据原始照片的构图、显著性、前后深度和独立边界，重新判读参考照片的主体实例。
 参考图无人工标注。先检查原先合并、遗漏或新分出的区域，再比较可选 ID。
@@ -86,11 +100,44 @@ def string(limit=240):
     return {"type": "string", "maxLength": limit}
 
 
-def scene_args(ids):
-    actions = ["explore", "match_view", "align"] if ids else ["align", "unresolved"]
-    return dict(action=choices(actions), scene_shared={"type": "boolean"},
-                view=choices(["front", "left", "right", "down"]), prefer_current={"type": "boolean"},
-                waypoint_id=choices(["", *ids]), reason=string())
+def layout_args():
+    def objects(**props):
+        return dict(type="array", minItems=2, maxItems=4,
+                    items=dict(type="object", properties=props, required=list(props),
+                               additionalProperties=False))
+
+    cameras = choices(["front", "left", "right", "down"])
+    return dict(
+        ref_elements=objects(name=string(60), layer=choices(["foreground", "midground", "background"]),
+                             side=choices(["left", "center", "right"])),
+        observed_element_camera_map=objects(
+            name=string(60), cameras=dict(type="array", items=cameras, maxItems=4),
+            bbox=dict(type="array", items=dict(type="integer", minimum=0, maximum=1000), maxItems=4),
+            evidence=string(160)),
+        relative_azimuth_and_scale=choices(["unseen", "too_far", "side_or_above", "too_close", "partial", "aligned"]),
+        layout_comparison=string(320), view=cameras, prefer_current={"type": "boolean"})
+
+
+def _validate_layout(obj):
+    refs = [r["name"].strip() for r in obj["ref_elements"]]
+    rows = obj["observed_element_camera_map"]
+    if (not all(refs) or len(set(refs)) != len(refs) or len(rows) != len(refs)
+            or set(refs) != {row["name"] for row in rows}):
+        raise ValueError("参考图需要不同的空间要素，每项对应一条同名的相机记录")
+    if not obj["layout_comparison"].strip():
+        raise ValueError("请对照实拍说明整体空间关系")
+    for row in rows:
+        views, box = row["cameras"], row["bbox"]
+        if len(views) != len(set(views)) or (views and not row["evidence"].strip()):
+            raise ValueError("已对应的相机不可重复，必须说明当前实拍证据")
+        if box and (not views or len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]):
+            raise ValueError("框必须来自首个对应相机，无法框定时填空列表")
+
+
+def scene_args(marks, can_align):
+    actions = list(marks) + (["align"] if can_align else [])
+    ids = [key for group in marks.values() for key in group]
+    return dict(action=choices(actions), waypoint_id=choices(["", *ids]), reason=string())
 
 
 STATE = choices(["supported", "unknown", "contradicted"])
@@ -110,7 +157,15 @@ def action_args(allowed, ids, marks):
 
 def _valid(x, schema):
     kind = schema["type"]
+    if kind == "array":
+        return (isinstance(x, list) and schema.get("minItems", 0) <= len(x) <= schema["maxItems"]
+                and all(_valid(item, schema["items"]) for item in x))
+    if kind == "object":
+        fields = schema["properties"]
+        return isinstance(x, dict) and set(x) == set(fields) and all(_valid(x[k], v) for k, v in fields.items())
     if type(x) is not {"integer": int, "string": str, "boolean": bool}[kind]:
+        return False
+    if kind == "integer" and not schema.get("minimum", x) <= x <= schema.get("maximum", x):
         return False
     if "maxLength" in schema and len(x) > schema["maxLength"]:
         return False
@@ -132,8 +187,8 @@ def invoke(model, phase, iteration, prompt, fields, data, images, *, exchange=No
         if (not isinstance(obj, dict) or set(obj) != set(fields)
                 or not all(_valid(obj[k], rule) for k, rule in fields.items())):
             raise ValueError("非法动作、参数类型、范围或过期 ID")
-        if phase == "scene" and obj["action"] in ("match_view", "align") and not obj["scene_shared"]:
-            raise ValueError("尚未共视，需继续探索")
+        if phase == "layout":
+            _validate_layout(obj)
         if phase in ("scene", "navigate"):
             action, mark = obj["action"], obj["waypoint_id"]
             if action in ("explore", "match_view", "observe", "approach"):
