@@ -12,8 +12,9 @@
   "decisions": 100,
   "alignment_budget": 6,
   "verification_budget": 3,
-  "min_baseline_deg": 25.0,
   "ref_fov": null,
-  "sam_checkpoint": null,
+  "mapping_backend": "sam_conceptgraphs",
+  "sam_checkpoint": "/models/sam_vit_b_01ec64.pth",
+  "clip_checkpoint": null,
   "sam_device": "cuda"
 }

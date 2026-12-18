@@ -1,20 +1,20 @@
 """双门控 Image-Goal 策略，使用 SimpleUAV 的回合循环、模拟器及运动保护。"""
 from collections import deque
 import json
-from types import SimpleNamespace
 
 import numpy as np
 
 from lightning_vln.core.agent import NavigationHooks, run_agent, write_jsonl
-from lightning_vln.core.geometry import destination, horizontal_goal, rotation, segment_clear, vector
 from lightning_vln.core.motion_options import repeated_direction
 
 from . import tools
 from .calibration import calibrate, live_regions
-from .evidence import Hypothesis, Proposal, audit, location, observation_need
+from .candidates import approach_options, travel_options
+from .evidence import Hypothesis, Proposal, audit, current_surface, location
 from .execution import Action, flight
 from .mapping import InstanceMap
-from .waypoints import coverage_span, observation_waypoints
+from .marks import render_marks
+from .waypoints import observation_waypoints
 
 
 class History:
@@ -24,43 +24,19 @@ class History:
 
     def record(self, obs, decision, feedback):
         self.feedback = feedback
-        self.turns.append(dict(from_ned=obs.position.tolist(), action=decision.action if decision else None,
-                               reason=decision.reason if decision else None, status=feedback["status"],
-                               requested_ned=feedback.get("goal_ned_m"), actual_ned=feedback["position_ned_m"]))
-
-
-def search_choices(obs, limits, visits, failed):
-    """只使用当前相机和飞行历史，整图搜索阶段无需任何目标假设。"""
-    choices = []
-    for name, view in obs.views.items():
-        for u in ((500,) if name == "down" else (200, 500, 800)):
-            if name == "down":
-                direction = np.array([0., 0., 1.])
-            else:
-                try:
-                    direction = horizontal_goal(view, (u-10, 450, u+10, 550), obs.position, 1.)-obs.position
-                except ValueError:
-                    continue
-            for scale in (1., .5, .25):
-                goal = obs.position + scale*limits.max_step_len*direction
-                if repeated_direction(obs.position, goal, failed):
-                    continue
-                if segment_clear(obs, goal, limits.radius, limits.clearance)[0]:
-                    count = sum(int(np.linalg.norm(goal-p) < 2.) for p in visits)
-                    choices.append(dict(camera=name, u_1000=u, xyz=goal.tolist(), visits=count))
-                    break
-    return sorted(choices, key=lambda x: x["visits"])
+        self.turns.append(dict(action=decision.action if decision else None,
+                               reason=decision.reason if decision else None, status=feedback["status"]))
 
 
 class ImageGoalPolicy:
     """一个回合一个实例。仅接收参考 RGB、真实观测和执行反馈。"""
 
     def __init__(self, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                 alignment_budget=6, verification_budget=3, min_baseline_deg=25.0):
+                 alignment_budget=6, verification_budget=3):
         self.model, self.reference, self.output, self.limits = model, reference, output, limits
         self.ref_fov = ref_fov
         self.alignment_budget, self.verification_budget = alignment_budget, verification_budget
-        self.baseline = min_baseline_deg
+        self.next_mark = 1
         self.map = InstanceMap(segmenter=segmenter)
         self.mapping = False
         self.aligned = self.best = None
@@ -74,7 +50,7 @@ class ImageGoalPolicy:
         # 校准会清空待处理变化。保留独立的只读窗口供模型回查飞行中的分裂和退役。
         self.recent_changes = deque(maxlen=64)
         self.change_count = 0
-        self.visits, self.failed = deque(maxlen=128), deque(maxlen=8)
+        self.failed = deque(maxlen=8)
         self.step = 0
         self.trace = output / "tools.jsonl"
 
@@ -90,46 +66,61 @@ class ImageGoalPolicy:
             self.recent_changes.extend(dict(frame=self.frames, **event) for event in events)
             self.log("map_update", frame=self.frames, changes=events)
 
-    def _call(self, phase, prompt, fields, data, extra=(), *, exchange=None):
+    def _call(self, phase, prompt, fields, data, extra=(), *, exchange=None, photos=None):
         images = [("原始参考照片", self.reference), *extra]
-        images += [("当前相机 " + name, v.rgb) for name, v in self.obs.views.items()]
+        images += photos or [("当前相机 " + name, v.rgb) for name, v in self.obs.views.items()]
         reply = tools.invoke(self.model, phase, self.step, prompt, fields, self.state | data, images,
                              exchange=exchange)
         self.log(phase, call=reply)
         return reply
 
+    def _mark(self, options):
+        # 每次发布新的一组 W 编号，避免上一帧或重新绑定前的编号指向另一位置。
+        for item in options:
+            item["waypoint_id"] = f"W{self.next_mark}"
+            self.next_mark += 1
+        photos, visible = render_marks(self.obs, options)
+        self.log("marks", visible=visible)
+        return photos, {w["waypoint_id"]: w for w in visible}
+
+    def _move(self, response, choices, target):
+        mark = response["waypoint_id"]
+        selected = choices[mark]
+        return Action(response["action"], response["reason"], selected["xyz"], target, mark)
+
     def _scene(self):
-        response = self._call("scene", tools.SCENE, tools.SCENE_ARGS,
-                              {"mapping": self.mapping, "match_steps": self.align_steps,
-                               "clear_choices": search_choices(self.obs, self.limits, self.visits, self.failed)})
+        photos, visible = self._mark(travel_options(self.obs, self.limits, self.failed, "explore"))
+        ids = list(visible)
+        data = dict(mapping=self.mapping, match_steps=self.align_steps,
+                    marks={"explore": ids, "match_view": ids})
+        extra = [("此前最匹配的共视照片", self.best.rgb)] if self.best else []
+        response = self._call("scene", tools.SCENE, tools.scene_args(ids), data, extra, photos=photos)
         if response["scene_shared"]:
             if not self.mapping:
                 self.mapping = True
                 self.log("mapping_started")
                 self.integrate(self.obs)
             candidate = self.obs.views[response["view"]]
-            error = response["azimuth_error_deg"]
-            if self.best is None or error < self.best[0]:
-                self.best = (error, candidate)
+            if self.best is None or response["prefer_current"]:
+                self.best = candidate
             if response["action"] == "align":
                 self.aligned = candidate
         if self.mapping and self.aligned is None:
             if self.align_steps >= self.alignment_budget:
                 self.fallback = True
-                self.aligned = self.best[1]  # 仅回用实际抵达过的帧，不假设某个航点可达。
+                self.aligned = self.best
             else:
                 self.align_steps += 1
         if self.aligned is None:
-            self.changes.clear()  # 建图事件已逐帧留档，尚无绑定需要重判。
-            return self._movement(response)
-        self.log("alignment", fallback=self.fallback, timestamp=int(self.aligned.timestamp),
-                 best_estimated_error_deg=self.best[0])
+            self.changes.clear()
+            if not visible:
+                raise ValueError("没有可见的探索航点，保持悬停重新观察")
+            return self._move(response, visible, None)
+        self.log("alignment", fallback=self.fallback, timestamp=int(self.aligned.timestamp))
         return None
 
     def _identify(self, *, retry_pose=False):
         previous = self.target
-        projected = {r["id"] for r in self.calibration.regions
-                     if r.get("status") != "live_only"} if self.calibration else set()
         anchor = self.pose_view or self.aligned
         fov = self.ref_fov or self.aligned.fov
         c = calibrate(self.reference, anchor, self.map.instances, fov)
@@ -145,10 +136,6 @@ class ImageGoalPolicy:
                     self.log("pose_recovered", camera=name, timestamp=int(view.timestamp))
                     break
         self.calibration = c
-        projected.update(r["id"] for r in c.regions)
-        # 只把参考视锥或绑定谱系中的变化计入停位稳定性，忽略无关相机的新背景。
-        self.unstable |= any(e["id"] in projected or e["id"] == previous
-                             or projected.intersection(e.get("children", [])) for e in self.changes)
         # 弱配准不排除刚刚从侧面分离出来的区域。保留其来源，不能冒充原图重投影。
         if c.mode != "pnp":
             seen = {r["id"] for r in c.regions}
@@ -207,118 +194,81 @@ class ImageGoalPolicy:
         if self.target is None:
             return None
         return audit(self.map.instances[self.target], self.hypotheses[self.target], self.obs,
-                     self.proposal, self.step, fresh=self.map.observed_now(self.target),
-                     unstable=self.unstable, exhausted=self.rounds >= self.verification_budget,
-                     baseline=self.baseline, limits=self.limits)
+                     self.proposal, self.step, surface=self.surface, limits=self.limits)
 
-    def _inspect_evidence(self, key, check, *, can_plan):
+    def _inspect_evidence(self, key, check):
         item = self.map.instances[key]
         h = self.hypotheses.get(key) or Hypothesis(status="unexamined")
-        geometry = location(item, self.obs.position)
-        geometry.update(observed_now=self.map.observed_now(key), observations=item.observations,
-                        span_deg=coverage_span(geometry["coverage_deg"]))
-        result = dict(**geometry, bound=key == self.target, evidence=h.summary(history_size=4),
-                      suggested_need=None, candidate_count=0)
+        result = dict(id=key, bound=key == self.target, evidence=h.summary(history_size=4),
+                      observed_now=self.map.observed_now(key), observations=item.observations)
         if key == self.target:
-            result["stop_blockers"] = check["blockers"]
-        if can_plan:
-            need = observation_need(h, geometry, baseline=self.baseline,
-                                    stop_distance=min(5., self.limits.stop_distance))
-            if need:
-                # 预检不发布可执行的航点 ID，也不替换已有候选。
-                candidates = self._options(key, need, preview=True)
-                if candidates:
-                    result.update(suggested_need=need, candidate_count=len(candidates))
+            result.update(stop_stage=check["stage"], stop_blockers=check["blockers"])
         return result
 
-    def _options(self, key, need, xyz=None, *, preview=False):
-        scene = self.map.instances
-        if key == 0:
-            # 深度无效时只用于选择视角，不能污染真实地图或进入停止条件。
-            p = vector(xyz, 3)
-            key = -1
-            scene = {**scene, key: SimpleNamespace(id=key, center=p, points=p[None], coverage=[])}
-        items = observation_waypoints(self.obs, scene, key, need, max_step=self.limits.max_step_len,
-                                      radius=self.limits.radius, clearance=self.limits.clearance,
-                                      max_depth=self.map.max_depth)
-        items = [w for w in items if w["path_m"] > self.limits.arrival
-                 and not repeated_direction(self.obs.position, np.asarray(w["xyz"]), self.failed)]
-        if not preview:
-            self.log("observation_options", need=need, id=key, candidates=items)
-        return items
-
-    def _movement(self, response):
-        goal = vector(response["xyz"], 3)
-        if np.linalg.norm(goal - self.obs.position) > self.limits.max_step_len + 1e-6:
-            raise ValueError("选择的绝对坐标超出单航段上限")
-        if repeated_direction(self.obs.position, goal, self.failed):
-            raise ValueError("当前位置该方向已受阻，请换向")
-        if response["action"] == "propose_stop":
-            if np.linalg.norm(goal - self.map.instances[self.target].center) > min(5., self.limits.stop_distance):
-                raise ValueError("拟停位不在目标估计位置的 5 米范围内")
-        return Action(response["action"], response["reason"], goal.tolist(),
-                      response["yaw_deg"], self.target)
+    def _navigation_marks(self, focus):
+        options = []
+        self.surface = None
+        if self.target is not None:
+            self.surface = current_surface(self.map, self.target, self.obs)
+            point = self.surface if self.surface is not None else self.map.instances[self.target].center
+            options += approach_options(self.obs, point, self.limits, self.failed)
+        if focus is not None:
+            candidates = observation_waypoints(
+                self.obs, self.map.instances, focus, max_step=self.limits.max_step_len,
+                radius=self.limits.radius, clearance=self.limits.clearance, max_depth=self.map.max_depth)
+            options += [dict(w, action="observe") for w in candidates
+                        if w["path_m"] > self.limits.arrival and not repeated_direction(
+                            self.obs.position, np.asarray(w["xyz"]), self.failed)]
+        else:
+            options += travel_options(self.obs, self.limits, self.failed, "observe")
+        photos, visible = self._mark(options)
+        marks = {}
+        for key, opt in visible.items():
+            marks.setdefault(opt["action"], []).append(key)
+        return photos, visible, marks
 
     def _navigate(self):
-        options, result, observation_id = [], None, None
-        # 原生工具的调用 ID 只在本次决策内回传，嵌套的描述或重判使用独立请求。
+        result, focus = None, None
+        photos, visible, marks = self._navigation_marks(focus)
         exchange = []
-        # 工具查询不计作飞行。每个决策回合最多四次只读/重判调用。
         query_budget = 4
         for turn in range(query_budget + 1):
             check = self._audit()
-            mandatory = bool(check and check["side_required"])
-            if mandatory:
-                observation_id = self.target
-                options = self._options(self.target, "front")
             remaining = self.verification_budget - self.rounds
-            allowed = ["reposition"]
-            if not mandatory:
-                if self.target:
-                    allowed += ["approach", "propose_stop"]
-                    if check["stop_allowed"]:
-                        allowed.append("stop")
-                if turn < query_budget:
-                    allowed += ["query_map", "map_changes", "recalibrate"]
-                    if self.map.instances:
-                        allowed += ["localize", "describe", "inspect_evidence"]
+            allowed = list(marks)
+            if check and check["stop_allowed"]:
+                allowed.append("stop")
+            if turn < query_budget:
+                allowed += ["query_map", "map_changes", "recalibrate"]
+                if self.map.instances:
+                    allowed += ["localize", "describe", "inspect_evidence"]
                     if remaining > 0:
                         allowed.append("plan_observation")
-                    if self.target:
-                        allowed.append("defer")
-            if options:
-                allowed.append("observe")
-                if mandatory:
-                    allowed = ["observe"]
+                if self.target:
+                    allowed.append("defer")
+            if not allowed:
+                raise ValueError("当前没有可见且通过预检的航点，保持悬停")
             state = dict(binding=self.target, audit=check, remaining_verifications=remaining,
-                         observation_id=observation_id,
-                         map_ids=list(self.map.instances), previous_result=result,
-                         observation_waypoints=options, allowed_actions=allowed,
-                         outcomes=self._outcomes())
-            if check:
-                point = destination(self.obs.position, check["center"], self.limits.target_standoff,
-                                    self.limits.max_step_len)
-                state.update(suggested_approach_ned=point.tolist(),
-                             suggested_path_check=segment_clear(self.obs, point, self.limits.radius,
-                                                                self.limits.clearance)[1])
+                         observation_id=focus, marks=marks, map_ids=list(self.map.instances),
+                         previous_result=result, allowed_actions=allowed, outcomes=self._outcomes())
             self.log("audit", binding=self.target, audit=check, allowed=allowed, remaining=remaining)
             extra = [("校准叠加图 " + self.calibration.diagnostics["overlay_frame"], self.calibration.overlay)]
             response = self._call("navigate", tools.NAVIGATE,
-                                  tools.action_args(allowed, self.map.instances, options), state, extra,
-                                  exchange=exchange)
+                                  tools.action_args(allowed, self.map.instances, marks), state, extra,
+                                  exchange=exchange, photos=photos)
             action, key = response["action"], response["id"]
-            if action == "observe":
-                option = next(w for w in options if w["waypoint_id"] == response["waypoint_id"])
-                return Action("observe", response["reason"], option["xyz"], option["yaw_deg"],
-                              observation_id, option["waypoint_id"])
+            if action in ("observe", "approach"):
+                return self._move(response, visible, focus if action == "observe" else self.target)
             if action == "stop":
                 return Action("stop", response["reason"], target_id=self.target)
-            if action in ("approach", "propose_stop", "reposition"):
-                return self._movement(response)
             if action == "plan_observation":
-                observation_id = key
-                options = self._options(key, response["need"], response["xyz"])
-                result = dict(feasible_candidates=len(options))
+                focus = key
+                photos, visible, marks = self._navigation_marks(focus)
+                result = dict(id=key, observation_marks=marks.get("observe", []))
+                if not result["observation_marks"]:
+                    focus = None
+                    photos, visible, marks = self._navigation_marks(focus)
+                    result["fallback"] = "no_focused_view_showing_current_directions"
             elif action == "localize":
                 result = location(self.map.instances[key], self.obs.position)
             elif action == "describe":
@@ -327,27 +277,25 @@ class ImageGoalPolicy:
                 result = self.map.summary()
             elif action == "map_changes":
                 result = dict(mapped_frames=self.frames, map_ids=list(self.map.instances),
-                              changes=list(self.recent_changes),
+                              changes=list(self.recent_changes), mapping=self.map.diagnostics(),
                               omitted_events=self.change_count - len(self.recent_changes))
             elif action == "inspect_evidence":
-                result = self._inspect_evidence(key, check, can_plan=remaining > 0 and turn + 1 < query_budget)
+                result = self._inspect_evidence(key, check)
             elif action == "recalibrate":
                 self._identify(retry_pose=True)
-                options, observation_id, result = [], None, self.calibration.regions
+                focus, result = None, self.calibration.regions
+                photos, visible, marks = self._navigation_marks(focus)
             elif action == "defer":
                 self.hypotheses[self.target].status = "deferred"
                 self.target = self.proposal = None
-                options, observation_id, result = [], None, self._outcomes()
+                focus, result = None, self._outcomes()
+                photos, visible, marks = self._navigation_marks(focus)
             self.log("tool_result", action=action, result=result)
         raise ValueError("本次工具查询预算已用尽")
 
     def decide(self, context, observation, iteration):
         self.step, self.obs = iteration, observation
-        self.visits.append(observation.position.copy())
-        self.state = dict(step=iteration, position_ned_m=observation.position.tolist(),
-                          cameras={name: dict(forward_ned=rotation(v.quaternion)[:, 0].round(4).tolist(),
-                                              fov_deg=float(v.fov)) for name, v in observation.views.items()},
-                          max_step_m=self.limits.max_step_len, recent=list(context.turns),
+        self.state = dict(step=iteration, recent=list(context.turns),
                           last_status=context.feedback["status"], last_error=context.feedback.get("error"))
         if self.mapping:
             self.integrate(observation)
@@ -355,7 +303,8 @@ class ImageGoalPolicy:
             move = self._scene()
             if move is not None:
                 return move
-        self.unstable = False
+        if self.proposal and np.linalg.norm(self.proposal.xyz - observation.position) > self.limits.arrival:
+            self.proposal = None
         self.hypotheses = {i: h for i, h in self.hypotheses.items() if i in self.map.instances}
         self._identify(retry_pose=bool(context.turns and context.turns[-1]["action"] == "observe"))
         self.changes.clear()
@@ -364,15 +313,21 @@ class ImageGoalPolicy:
     def execute(self, world, obs, decision, limits, motion, trajectory):
         if decision.action == "stop":
             check = self._audit()
-            accepted = (check and check["stop_allowed"] and self.target == decision.target_id
-                        and np.linalg.norm(self.proposal.xyz-world.position()) <= limits.arrival
-                        and np.linalg.norm(self.map.instances[self.target].center-world.position())
-                        <= min(5., limits.stop_distance))
-            status = "stop" if accepted else "stop_rejected"
+            position = world.position()
+            status = "stop_rejected"
             if world.collided():
                 status = "collision"
-            return dict(status=status, position_ned_m=world.position().tolist(), audit=check)
-        previous = self.proposal
+            elif (check and check["stop_allowed"] and self.target == decision.target_id
+                  and np.linalg.norm(self.surface - position) <= min(5., limits.stop_distance)):
+                if self.proposal is None:
+                    # 原 SimpleUAV 已接受的 STOP 位置即拟停位，不产生新航点。
+                    self.proposal = Proposal(self.target, position.copy(),
+                                             {k: v.timestamp for k, v in obs.views.items()}, self.step)
+                    status = "stop_proposed"
+                elif np.linalg.norm(self.proposal.xyz - position) <= limits.arrival:
+                    status = "stop"
+            self.log("stop_request", status=status, binding=self.target, position=position.tolist())
+            return dict(status=status, position_ned_m=position.tolist(), audit=check)
         self.proposal = None
         result = flight(world, obs, decision, limits, motion, trajectory,
                         self.integrate if self.mapping else None)
@@ -386,16 +341,12 @@ class ImageGoalPolicy:
         if decision.action == "observe" and result["status"] == "reached":
             self.observation_arrivals += 1
             self.rounds = min(self.rounds + 1, self.verification_budget)
-        if decision.action == "propose_stop" and result["status"] == "reached":
-            if previous is not None:
-                self.rounds = min(self.rounds + 1, self.verification_budget)
-            self.proposal = Proposal(self.target, vector(decision.xyz, 3),
-                                     {k: v.timestamp for k, v in obs.views.items()}, self.step)
         return result
 
     def summary(self, count):
         if self.mapping:
-            snapshot = dict(coordinates="world_ned_m", instances=self.map.summary(), evidence=self._outcomes())
+            snapshot = dict(coordinates="world_ned_m", instances=self.map.summary(),
+                            mapping=self.map.diagnostics(), evidence=self._outcomes())
             (self.output / "instance-map.json").write_text(
                 json.dumps(snapshot, ensure_ascii=False, allow_nan=False, indent=2), encoding="utf-8")
             arrays = {}
@@ -410,9 +361,8 @@ class ImageGoalPolicy:
 
 
 def run_image_goal(world, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                   alignment_budget=6, verification_budget=3, min_baseline_deg=25.0):
+                   alignment_budget=6, verification_budget=3):
     policy = ImageGoalPolicy(model, reference, output, limits, segmenter=segmenter, ref_fov=ref_fov,
-                             alignment_budget=alignment_budget, verification_budget=verification_budget,
-                             min_baseline_deg=min_baseline_deg)
+                             alignment_budget=alignment_budget, verification_budget=verification_budget)
     hooks = NavigationHooks(context_factory=History, execute_decision=policy.execute, summary_fields=policy.summary)
     return run_agent(world, policy, "", output, limits, hooks=hooks)

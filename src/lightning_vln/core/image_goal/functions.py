@@ -2,13 +2,14 @@
 import json
 
 # 只暴露动作真正消耗的参数。每个决策动作都要求给出简短的可见依据。
-_SCENE = ("scene_shared", "view", "azimuth_error_deg")
-_MOVE = ("xyz", "yaw_deg")
+_SCENE = ("scene_shared", "view")
+_MOVE = ("waypoint_id",)
 _EVIDENCE = ("id", "appearance", "ownership", "label", "description")
 _SPECS = {
     "scene": {
-        "explore": ("探索或转向，报告是否已共视。", _SCENE + _MOVE),
-        "match_view": ("场景已共视，就近调整取景方位。", _SCENE + _MOVE),
+        "explore": ("选择当前图中的位置探索，报告是否已共视。", _SCENE + ("prefer_current",) + _MOVE),
+        "match_view": ("场景已共视，就近调整取景方位。", _SCENE + ("prefer_current",) + _MOVE),
+        "unresolved": ("无可见航点且尚未对齐，保持悬停。", _SCENE + ("prefer_current",)),
         "align": ("确认实际相机中已有匹配布局和遮挡顺序的画面。", _SCENE),
     },
     "identify": {
@@ -20,18 +21,15 @@ _SPECS = {
     "navigate": {
         "query_map": ("读取在线三维地图的实例、范围和关系。", ()),
         "map_changes": ("获取近期融合事件和现存 ID，核对分裂及新增实体。", ()),
-        "inspect_evidence": ("查询 ID 的证据缺口、几何风险和可用核验建议。", ("id",)),
+        "inspect_evidence": ("查询 ID 的当前观测与历史证据。", ("id",)),
         "localize": ("获取实例相对位置、三维距离及覆盖角。", ("id",)),
         "describe": ("只用实拍裁剪补充实例描述，不改变绑定。", ("id",)),
         "recalibrate": ("用当前地图和照片重判区域归属，可能改变绑定。", ()),
-        "plan_observation": ("按 need 生成候选。id=0 时 xyz 为假设区域世界点，否则填当前位置。",
-                             ("id", "need", "xyz")),
-        "observe": ("选择当前列出的一个观察航点，不改写其坐标或朝向。", ("waypoint_id",)),
-        "reposition": ("短程调整观测位置或原地转向。", _MOVE),
+        "plan_observation": ("查询指定实例周围的可见换视角标记，不飞行。", ("id",)),
+        "observe": ("从当前图中选择一个标记换视角。", ("waypoint_id",)),
         "approach": ("向当前绑定的三维实例进近。", _MOVE),
-        "propose_stop": ("飞抵预期可停止的悬停位，抵达后重新核验。", _MOVE),
         "defer": ("暂缓当前绑定，撤销拟停位。", ()),
-        "stop": ("对已通过核验的当前绑定请求停止。", ()),
+        "stop": ("在当前位置请求停止。首次留在原地重看，再次确认才结束。", ()),
     },
     "describe": {
         "report_description": ("报告实拍区域的可见特征。", ("label", "description")),
@@ -39,7 +37,7 @@ _SPECS = {
 }
 
 
-def function_specs(phase, fields):
+def function_specs(phase, fields, marks):
     """只发布当前阶段的白名单和动态 ID 集合。函数声明与 JSON 模式复用字段约束。"""
     names = fields["action"]["enum"] if "action" in fields else ["report_description"]
     specs = []
@@ -48,11 +46,10 @@ def function_specs(phase, fields):
         if "reason" in fields:
             keys += ("reason",)
         properties = {key: fields[key] for key in keys}
-        if "id" in properties and name != "plan_observation":
+        if "id" in properties:
             properties["id"] = {"type": "integer", "enum": [i for i in fields["id"]["enum"] if i]}
-        if name == "observe":
-            properties["waypoint_id"] = {"type": "string", "enum": [
-                w for w in fields["waypoint_id"]["enum"] if w]}
+        if name in marks:
+            properties["waypoint_id"] = {"type": "string", "enum": marks[name]}
         if name in ("align", "match_view"):
             properties["scene_shared"] = {"type": "boolean", "enum": [True]}
         if phase == "identify" and name in ("bind", "defer"):
@@ -81,7 +78,5 @@ def decode(call, phase, functions, data, unique_pairs):
         defaults = dict(id=0, appearance="unknown", ownership="unknown", conflict="",
                         label="", description="")
     else:
-        defaults = dict(xyz=data["position_ned_m"], yaw_deg=0.)
-        if phase == "navigate":
-            defaults.update(id=0, need="verify", waypoint_id="")
+        defaults = dict(waypoint_id="", prefer_current=True) if phase == "scene" else dict(id=0, waypoint_id="")
     return {"action": name, **defaults, **args}

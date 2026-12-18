@@ -52,9 +52,13 @@ class SideWorld(StationaryWorld):
         return obs
 
 
-def scene(action="align", angle=0, shared=True):
-    return dict(action=action, scene_shared=shared, view="front", azimuth_error_deg=angle,
-                xyz=[0., 0., 0.], yaw_deg=0., reason="layout")
+def scene(action="align", shared=True, prefer=True):
+    def reply(state):
+        assert "position_ned_m" not in state
+        mark = "" if action == "align" else state["marks"][action][0]
+        return dict(action=action, scene_shared=shared, view="front", prefer_current=prefer,
+                    waypoint_id=mark, reason="layout")
+    return reply
 
 
 def binding(key):
@@ -63,8 +67,11 @@ def binding(key):
 
 
 def nav(action, key=0, **fields):
-    return dict(dict(action=action, id=key, xyz=[0., 0., 0.], yaw_deg=0.,
-                     need="front", waypoint_id="", reason="check"), **fields)
+    return dict(dict(action=action, id=key, waypoint_id="", reason="check"), **fields)
+
+
+def observe(state):
+    return nav("observe", waypoint_id=state["marks"]["observe"][0])
 
 
 class Script:
@@ -91,9 +98,44 @@ class PolicyTests(unittest.TestCase):
     def policy(self, model, **kwargs):
         return ImageGoalPolicy(model, self.photo, self.output, self.limits, **kwargs)
 
+    def test_no_mark_does_not_force_alignment(self):
+        obs = self.world.observe()
+        for v in obs.views.values():
+            v.depth[:] = .5
+        reply = dict(action="unresolved", view="front", scene_shared=False, prefer_current=False,
+                     waypoint_id="", reason="blocked")
+        policy = self.policy(Script(reply))
+        with self.assertRaisesRegex(ValueError, "没有可见"):
+            policy.decide(History("", 0), obs, 0)
+        self.assertIsNone(policy.aligned)
+        self.assertFalse(policy.mapping)
+
+    def test_sam_masks_and_stop_share_current_instance_surface(self):
+        def masks(rgb):
+            full = np.ones(rgb.shape[:2], dtype=bool)
+            if rgb[..., 0].max() < 200:
+                return [full]
+            inner = np.zeros_like(full)
+            inner[48:80, 48:80] = True
+            return [full, inner]
+
+        world = StationaryWorld()
+        world.prepare(np.zeros(3), None)
+        def foreground(state):
+            key, = [r["id"] for r in state["regions"] if r.get("depth_m", 100.) < 4.]
+            return binding(key)
+        model = Script(scene(), foreground, nav("stop"), foreground, nav("stop"))
+        result = run_image_goal(world, model, world.frames["front"][0], self.output,
+                                self.limits, segmenter=masks)
+        self.assertEqual(result["status"], "stop")
+        checks = [v["audit"] for phase, v in model.calls if phase == "image_goal_navigate"]
+        self.assertEqual([c["stage"] for c in checks], ["propose", "confirm"])
+        self.assertAlmostEqual(checks[0]["grounded_distance_m"], 3.)
+        self.assertEqual(checks[0]["id"], checks[1]["id"])
+
     def test_separate_gates_and_best_reached_frame_at_alignment_budget(self):
-        model = Script(scene("explore", 120, False), scene("match_view", 65),
-                       scene("match_view", 25), scene("match_view", 42), binding(1), nav("approach"))
+        model = Script(scene("explore", shared=False), scene("match_view"),
+                       scene("match_view"), scene("match_view", prefer=False), binding(1), observe)
         policy = self.policy(model, alignment_budget=2)
         for i in range(4):
             policy.decide(History("", 2), self.world.observe(), i)
@@ -103,15 +145,12 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(policy.aligned.timestamp, 3)
         self.assertEqual(policy.frames, 3)
 
-    def test_forced_side_view_flight_rebind_and_new_arrival(self):
-        selected = []
-
+    def test_model_chooses_side_view_and_split_revokes_pending_stop(self):
         def side(state):
-            self.assertTrue(state["audit"]["side_required"])
-            self.assertEqual(state["allowed_actions"], ["observe"])
-            option = next(o for o in state["observation_waypoints"] if o["waypoint_id"].endswith("-right-short"))
-            selected.append(option)
-            return nav("observe", 1, waypoint_id=option["waypoint_id"])
+            self.assertEqual(state["audit"]["stage"], "confirm")
+            self.assertIn("stop", state["allowed_actions"])
+            self.assertIn("observe", state["allowed_actions"])
+            return observe(state)
 
         def new_binding(state):
             self.assertNotIn(1, [item["id"] for item in state["entities"]])
@@ -120,11 +159,10 @@ class PolicyTests(unittest.TestCase):
             return binding(item["id"])
 
         def renew(state):
-            self.assertFalse(state["audit"]["proposed_arrival"])
-            self.assertNotIn("stop", state["allowed_actions"])
-            return nav("propose_stop", state["binding"], xyz=state["position_ned_m"])
+            self.assertEqual(state["audit"]["stage"], "propose")
+            return nav("stop", state["binding"])
 
-        model = Script(scene(), binding(1), nav("propose_stop", 1), binding(1), side,
+        model = Script(scene(), binding(1), nav("stop", 1), binding(1), nav("plan_observation", 1), side,
                        new_binding, renew, lambda s: binding(s["previous_id"]),
                        lambda s: nav("stop", s["binding"]))
         stats = run_image_goal(self.world, model, self.photo, self.output, self.limits, verification_budget=1)
@@ -137,7 +175,7 @@ class PolicyTests(unittest.TestCase):
         self.assertNotIn(1, [item["id"] for item in stored["instances"]])
         with np.load(self.output / "instance-map.npz", allow_pickle=False) as clouds:
             self.assertEqual(clouds[f"points_{stats['bound_instance_id']}"].shape[1], 3)
-        self.assertAlmostEqual(np.rad2deg(np.arctan2(*self.world.headings[-2][1::-1])), selected[0]["yaw_deg"])
+        self.assertEqual(len(self.world.headings), 1)  # 只有一次飞行，停位不单独转向。
         logs = [json.loads(row) for row in (self.output / "tools.jsonl").read_text().splitlines()]
         self.assertTrue(any(r["event"] == "binding" and r["previous_id"] == 1 and r["current_id"] != 1
                             for r in logs))
@@ -151,10 +189,10 @@ class PolicyTests(unittest.TestCase):
             self.policy(model).decide(History("", 1), self.world.observe(), 0)
         self.assertEqual(model.calls[-3][1]["previous_result"][0]["id"], 1)
         self.assertAlmostEqual(model.calls[-2][1]["previous_result"]["distance_m"], 3.6)
-        self.assertGreater(len(model.calls[-1][1]["observation_waypoints"]), 0)
+        self.assertTrue(model.calls[-1][1]["marks"]["observe"])
 
     def test_invalid_stop_id_and_empty_conflict_are_rejected(self):
-        for reply in [nav("stop", 1), nav("propose_stop", 2), nav("approach", 1, xyz=[30., 0., 0.]),
+        for reply in [nav("stop", 2), nav("propose_stop", 2), nav("approach", 1, xyz=[30., 0., 0.]),
                       nav("approach", 1, xyz=[0., np.nan, 0.])]:
             with self.subTest(reply=reply), self.assertRaises(ValueError):
                 self.policy(Script(scene(), binding(1), reply)).decide(History("", 0), self.world.observe(), 0)
@@ -164,7 +202,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_describe_updates_only_selected_map_entity(self):
         model = Script(scene(), binding(1), nav("describe", 2), dict(label="wall", description="flat"),
-                       nav("approach", 1))
+                       observe)
         policy = self.policy(model)
         policy.decide(History("", 0), self.world.observe(), 0)
         self.assertEqual(model.calls[-2], ("image_goal_describe", {"id": 2}))
@@ -172,20 +210,26 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(policy.target, 1)
         self.assertNotIn(2, policy.hypotheses)
 
-    def test_unmeasured_region_can_guide_observation_without_creating_an_id(self):
-        def choose(state):
-            self.assertEqual(state["observation_id"], 0)
-            waypoint = state["observation_waypoints"][0]
-            self.assertTrue(waypoint["nominal"])
-            return nav("observe", waypoint_id=waypoint["waypoint_id"])
-
+    def test_unresolved_region_can_be_observed_without_a_fictitious_point(self):
         model = Script(scene(), dict(binding(0), action="unresolved", appearance="unknown", ownership="unknown"),
-                       nav("plan_observation", need="depth", xyz=[3.5, 0., 0.]), choose)
+                       observe)
         policy = self.policy(model)
         action = policy.decide(History("", 0), self.world.observe(), 0)
         self.assertEqual(action.action, "observe")
         self.assertIsNone(policy.target)
         self.assertNotIn(-1, policy.map.instances)
+        self.assertNotIn("stop", model.calls[-1][1]["allowed_actions"])
+
+    def test_recalibration_invalidates_previous_marks(self):
+        old = []
+        def remember(state):
+            old.append(state["marks"]["observe"][0])
+            return nav("recalibrate")
+        model = Script(scene(), binding(1), remember, binding(1),
+                       lambda _: nav("observe", waypoint_id=old[0]))
+        with self.assertRaises(ValueError):
+            self.policy(model).decide(History("", 2), self.world.observe(), 0)
+        self.assertNotIn(old[0], model.calls[-1][1]["marks"]["observe"])
 
     def test_unknown_retains_prior_appearance_but_rejection_cannot_be_overwritten(self):
         h = Hypothesis()
@@ -197,25 +241,33 @@ class PolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             h.record(binding(1), 4, b"")
 
-    def test_no_stale_frame_or_unobserved_or_far_stop_even_after_budget(self):
-        model = Script(scene(), binding(1), nav("propose_stop", 1))
-        policy = self.policy(model)
+    def test_single_view_can_confirm_stop_without_any_motion(self):
+        model = Script(scene(), binding(1), nav("stop", 1), binding(1), nav("stop", 1))
+        stats = run_image_goal(self.world, model, self.photo, self.output, self.limits)
+        self.assertEqual(stats["status"], "stop")
+        self.assertEqual(stats["observation_attempts"], 0)
+        self.assertFalse(self.world.headings)
+        self.assertEqual(stats["travel_m"], 0)
+        self.assertEqual([s["audit"]["stage"] for name, s in model.calls if name == "image_goal_navigate"],
+                         ["propose", "confirm"])
+
+    def test_no_stale_frame_or_unobserved_or_far_stop(self):
+        policy = self.policy(Script(scene(), binding(1), nav("stop", 1)))
         obs = self.world.observe()
         policy.decide(History("", 0), obs, 0)
-        item = policy.map.instances[1]
-        h = policy.hypotheses[1]
+        item, h = policy.map.instances[1], policy.hypotheses[1]
         prop = Proposal(1, obs.position, {k: v.timestamp for k, v in obs.views.items()}, 0)
 
-        def check(frame, fresh=True):
-            return audit(item, h, frame, prop, 1, fresh=fresh, unstable=True, exhausted=True,
-                         baseline=25, limits=self.limits)["stop_allowed"]
+        def check(frame, surface):
+            return audit(item, h, frame, prop, 1, surface=surface, limits=self.limits)["stop_allowed"]
 
-        self.assertFalse(check(obs))
+        self.assertFalse(check(obs, policy.surface))
         current = self.world.observe()
-        self.assertFalse(check(current, fresh=False))
-        self.assertTrue(check(current))
-        item.points[:, 0] += 10.
-        self.assertFalse(check(current))
+        self.assertFalse(check(current, None))
+        self.assertTrue(check(current, policy.surface))
+        self.assertFalse(check(current, current.position + [6., 0., 0.]))
+        current.views["right"].timestamp = obs.views["right"].timestamp
+        self.assertFalse(check(current, policy.surface))
 
     def test_collision_prevents_motion_and_stop(self):
         self.world.hit = True
@@ -227,7 +279,7 @@ class PolicyTests(unittest.TestCase):
     def test_obstructed_leg_never_counts_as_new_view(self):
         obs = self.world.observe()
         policy = self.policy(Script())
-        action = Action("observe", "test", [3.6, 0, 0], 0, 1, "obs-1-front")
+        action = Action("observe", "test", [3.6, 0, 0], 1, "W1")
         result = policy.execute(self.world, obs, action, self.limits, StringIO(), StringIO())
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(policy.rounds, 0)

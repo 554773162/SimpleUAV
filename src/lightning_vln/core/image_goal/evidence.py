@@ -1,9 +1,11 @@
 """按地图 ID 累积证据。空间约束由执行器核查，不能由模型传入布尔值放行。"""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from .waypoints import coverage_span
+from lightning_vln.core.evidence import can_stop
+from lightning_vln.core.geometry import ground_bbox
+from lightning_vln.core.types import VIEWS
 
 
 @dataclass
@@ -37,24 +39,6 @@ class Hypothesis:
                     conflict=self.conflict, gaps=self.gaps, recent=self.history[-history_size:])
 
 
-def observation_need(hypothesis, geometry, *, baseline, stop_distance):
-    """按尚缺证据建议观察目的，不修改证据或批准任何动作。"""
-    if hypothesis.conflict:
-        return None
-    if not geometry["observed_now"]:
-        # 不可见可能源于转向、出画、深度无效等，不能直接推断存在遮挡。
-        return "verify"
-    if geometry["risk"] and geometry["span_deg"] < baseline:
-        return "front"
-    if "appearance" in hypothesis.gaps and geometry["distance_m"] > stop_distance:
-        return "scale"
-    if "ownership" in hypothesis.gaps:
-        return "overlap"
-    if "appearance" in hypothesis.gaps:
-        return "verify"
-    return None
-
-
 @dataclass
 class Proposal:
     instance_id: int
@@ -70,28 +54,44 @@ def location(instance, position):
                 coverage_deg=instance.coverage, risk=bool(instance.risk))
 
 
-def audit(instance, hypothesis, obs, proposal, step, *, fresh, unstable, exhausted, baseline, limits):
-    here = location(instance, obs.position)
-    span = coverage_span(instance.coverage)
-    arrived = bool(proposal and proposal.instance_id == instance.id and step > proposal.step
-                   and np.linalg.norm(proposal.xyz - obs.position) <= limits.arrival
-                   and all(v.timestamp > proposal.timestamps.get(name, -1) for name, v in obs.views.items()))
-    missing_side = bool(instance.risk and span < baseline)
+def current_surface(scene, key, obs):
+    """从本帧已关联的掩码取实测框，沿用 SimpleUAV 的前景深度采样。"""
+    if not scene.observed_now(key):
+        return None
+    for name, bbox in scene.current_boxes.get(key, {}).items():
+        view = obs.views[name]
+        # 框内可能有其他更近的物体，避免把遮挡物的距离用于停止。
+        depth = np.where(scene.current_labels[name] == key, view.depth, np.nan)
+        try:
+            return ground_bbox(replace(view, depth=depth), bbox)
+        except ValueError:
+            continue
+    return None
+
+
+def audit(instance, hypothesis, obs, proposal, step, *, surface, limits):
+    """原方法接受一次 stop 即登记当前位置。相同实例在新观测中再次申请才可终止。"""
+    confirmed = (hypothesis.status == "inspecting" and not hypothesis.gaps and not hypothesis.conflict)
+    distance = None if surface is None else float(np.linalg.norm(surface - obs.position))
+    candidate = dict(groundable=surface is not None, grounded_distance_m=distance,
+                     match="confirmed" if confirmed else "uncertain")
+    eligible = can_stop(candidate, min(5., limits.stop_distance))
     reasons = []
-    if not arrived:
-        reasons.append("need_proposed_arrival_and_fresh_frame")
-    if not fresh:
-        reasons.append("instance_not_observed_now")
-    if here["distance_m"] > min(5., limits.stop_distance):
-        reasons.append("too_far")
-    if hypothesis.gaps or hypothesis.conflict or hypothesis.status != "inspecting":
-        reasons.append("identity_incomplete_or_conflicting")
-    if not exhausted:
-        if unstable:
-            reasons.append("structure_changed")
-        if missing_side:
-            reasons.append("need_lateral_view")
-    return dict(**here, span_deg=span, proposed_arrival=arrived, fresh=bool(fresh),
-                unstable=bool(unstable), evidence=hypothesis.summary(), budget_fallback=exhausted,
-                side_required=arrived and missing_side and not exhausted,
-                stop_allowed=not reasons, blockers=reasons)
+    if not eligible:
+        if not confirmed:
+            reasons.append("identity_incomplete_or_conflicting")
+        if surface is None:
+            reasons.append("no_current_surface")
+        elif distance > min(5., limits.stop_distance):
+            reasons.append("too_far")
+    pending = proposal is not None and proposal.instance_id == instance.id
+    if pending:
+        if step <= proposal.step or not all(
+                k in obs.views and k in proposal.timestamps and obs.views[k].timestamp > proposal.timestamps[k]
+                for k in VIEWS):
+            reasons.append("need_fresh_frame")
+        if np.linalg.norm(proposal.xyz - obs.position) > limits.arrival:
+            reasons.append("moved_since_request")
+    return dict(id=instance.id, stage="confirm" if pending else "propose",
+                grounded_distance_m=distance, evidence=hypothesis.summary(),
+                stop_allowed=eligible and not reasons, blockers=reasons)

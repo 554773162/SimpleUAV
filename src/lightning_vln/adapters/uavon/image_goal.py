@@ -76,8 +76,15 @@ def run(config, output):
     rows = tasks(config)
     limits = Limits(decisions=config['decisions'], stop_distance=DISTANCE)
     output.mkdir(exist_ok=False)
-    segmenter = (sam_segmenter(config['sam_checkpoint'], device=config['sam_device'])
-                 if config['sam_checkpoint'] else None)
+    backend = config['mapping_backend']
+    segmenter = None
+    if backend == 'sam_conceptgraphs':
+        segmenter = sam_segmenter(config['sam_checkpoint'], device=config['sam_device'],
+                                  clip_checkpoint=config.get('clip_checkpoint'))
+    elif backend != 'rgbd':
+        raise ValueError(f'未知建图后端 {backend}')
+    mapping = dict(mapping_backend=backend,
+                   appearance='openclip_vit_h_14' if config.get('clip_checkpoint') else 'rgb_histogram')
     world = AirSimWorld(config['airsim_host'], config['airsim_port'], config['vehicle'])
     results = []
     try:
@@ -95,12 +102,11 @@ def run(config, output):
                         image_goal_tool_mode=config.get('tool_mode', 'json_schema'))
             summary = run_image_goal(
                 world, model, rgb, episode, limits, segmenter=segmenter, ref_fov=config['ref_fov'],
-                alignment_budget=config['alignment_budget'], verification_budget=config['verification_budget'],
-                min_baseline_deg=config['min_baseline_deg'])
+                alignment_budget=config['alignment_budget'], verification_budget=config['verification_budget'])
             if world.collided():
                 summary['status'] = 'collision'
             collision = world.collision_record()
-            summary.update(episode_id=task['episode_id'], metric_protocol=PROTOCOL,
+            summary.update(**mapping, episode_id=task['episode_id'], metric_protocol=PROTOCOL,
                            tool_mode=model.image_goal_tool_mode,
                            collision_detection_protocol=COLLISION_PROTOCOL,
                            spawn_collision_policy=SPAWN_COLLISION_POLICY, collision=collision,
@@ -118,7 +124,7 @@ def run(config, output):
             hold_after_motion(world)
         finally:
             world.close()
-    metrics = dict(metric_protocol=PROTOCOL, official_comparable=False,
+    metrics = dict(**mapping, metric_protocol=PROTOCOL, official_comparable=False,
                    total_finished=len(results), collisions=sum(r['status'] == 'collision' for r in results))
     if 'dataset' in config:
         for key, field in [('sr', 'success'), ('osr', 'oracle_success'), ('ne_m', 'ne_m'), ('spl', 'spl')]:

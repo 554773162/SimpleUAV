@@ -45,6 +45,52 @@ class ImageRunnerTests(unittest.TestCase):
                 core.save(self.base / 'tasks.json', rows)
                 adapter.tasks(config)
 
+    def test_backend_configuration_and_migration(self):
+        self.assertEqual(launcher.configure(self.path)['mapping_backend'], 'rgbd')
+        (self.base / 'weights.pth').write_bytes(b'sam')
+        core.save(self.path, dict(self.cfg, sam_checkpoint='weights.pth'))
+        inferred = launcher.configure(self.path)
+        self.assertEqual(inferred['mapping_backend'], 'sam_conceptgraphs')
+        self.assertEqual(inferred['sam_checkpoint'], str(self.base / 'weights.pth'))
+        for field, error in (
+            (dict(min_baseline_deg=25), '请删除 min_baseline_deg'),
+            (dict(mapping_backend='unknown'), 'mapping_backend'),
+            (dict(mapping_backend='sam_conceptgraphs'), 'sam_checkpoint'),
+            (dict(mapping_backend='sam_conceptgraphs', sam_checkpoint='absent.pth'), 'sam_checkpoint'),
+            (dict(mapping_backend='rgbd', sam_checkpoint='weights.pth'), 'rgbd'),
+            (dict(clip_checkpoint='weights.pth'), 'clip_checkpoint'),
+            (dict(sam_checkpoint='weights.pth', clip_checkpoint='absent.bin'), 'clip_checkpoint'),
+            (dict(sam_checkpoint='weights.pth', clip_checkpoint='.'), 'clip_checkpoint'),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                core.save(self.path, self.cfg | field)
+                launcher.configure(self.path)
+
+    def test_sam_clip_dependencies_and_weight_checksums(self):
+        sam = self.base / 'sam.pth'
+        clip = self.base / 'clip.bin'
+        sam.write_bytes(b'sam')
+        clip.write_bytes(b'clip')
+        core.save(self.path, dict(self.cfg, mapping_backend='sam_conceptgraphs',
+                                 sam_checkpoint=sam.name, clip_checkpoint=clip.name))
+        with patch.object(launcher, 'verify_bundle'), patch.object(launcher, 'find_spec') as probe:
+            probe.side_effect = lambda name: None if name == 'open_clip' else object()
+            with self.assertRaisesRegex(ValueError, 'open_clip'):
+                launcher.command('image-check', self.path, None)
+            probe.side_effect = None
+            report = launcher.command('image-prepare', self.path, self.output)
+        self.assertEqual(report['mapping_backend'], 'sam_conceptgraphs')
+        self.assertEqual(report['appearance'], 'openclip_vit_h_14')
+        inputs = core.read(self.output / 'portable-contract.json')['inputs']
+        for weight in (sam, clip):
+            self.assertEqual(inputs[str(weight)], launcher.checksum(weight))
+            contents = weight.read_bytes()
+            weight.write_bytes(b'modified')
+            with self.assertRaisesRegex(ValueError, '模型权重已被修改'):
+                launcher.verified_snapshot(self.output)
+            weight.write_bytes(contents)
+        launcher.verified_snapshot(self.output)
+
     def test_freeze_detects_changed_image_and_sources(self):
         with patch.object(launcher, 'verify_bundle') as verify, patch.object(adapter, 'AirSimWorld') as world:
             receipt = launcher.command('image-prepare', self.path, self.output)
@@ -64,7 +110,7 @@ class ImageRunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.verify_output(self.output)
 
-    def simulate(self, contact=False):
+    def simulate(self, contact=False, segmenter=None):
         world = Mock(last_prepare={})
         world.collided.return_value = contact
         world.collision_record.return_value = dict(spawn_collision=contact,
@@ -74,8 +120,8 @@ class ImageRunnerTests(unittest.TestCase):
             self.assertEqual(limits.stop_distance, 5.0)
             self.assertIsNone(model.goal_image)
             self.assertFalse(model.current_target_evidence)
-            self.assertEqual(set(kwargs), {'segmenter', 'ref_fov', 'alignment_budget',
-                                           'verification_budget', 'min_baseline_deg'})
+            self.assertEqual(set(kwargs), {'segmenter', 'ref_fov', 'alignment_budget', 'verification_budget'})
+            self.assertIs(kwargs['segmenter'], segmenter)
             self.assertNotIn(b'private-label', reference)
             with Image.open(BytesIO(reference)) as rgb:
                 self.assertEqual(rgb.mode, 'RGB')
@@ -89,6 +135,21 @@ class ImageRunnerTests(unittest.TestCase):
         world.close.assert_called_once()
         return metrics
 
+    def test_runtime_selects_sam_and_preserves_backend_in_metrics(self):
+        sam = self.base / 'sam.pth'
+        clip = self.base / 'clip.bin'
+        sam.write_bytes(b'sam')
+        clip.write_bytes(b'clip')
+        core.save(self.path, dict(self.cfg, sam_checkpoint=sam.name, clip_checkpoint=clip.name,
+                                 mapping_backend='sam_conceptgraphs', sam_device='cpu'))
+        with patch('lightning_vln.core.image_goal.mapping.sam_segmenter') as load:
+            metrics = self.simulate(segmenter=load.return_value)
+        load.assert_called_once_with(str(sam), device='cpu', clip_checkpoint=str(clip))
+        for result in (metrics, core.read(self.output / 'episode_0000/summary.json')):
+            self.assertEqual(result['mapping_backend'], 'sam_conceptgraphs')
+            self.assertEqual(result['appearance'], 'openclip_vit_h_14')
+        self.assertFalse(metrics['official_comparable'])
+
     def test_scoring_and_inputs_are_separate(self):
         self.assertNotIn('instruction', adapter.tasks(launcher.configure(self.path))[0])
         metrics = self.simulate()
@@ -96,6 +157,7 @@ class ImageRunnerTests(unittest.TestCase):
         self.assertEqual(metrics['ne_m'], 5)
         self.assertIsNone(metrics['spl'])
         self.assertFalse(metrics['official_comparable'])
+        self.assertEqual((metrics['mapping_backend'], metrics['appearance']), ('rgbd', 'rgb_histogram'))
         result = core.read(self.output / 'episode_0000/evaluation.json')
         self.assertEqual(result['success_distance_m'], 5.0)
         self.assertEqual(result['metric_protocol'], adapter.PROTOCOL)

@@ -64,20 +64,20 @@ class StationaryWorld:
 
 
 class ImageReplayTests(unittest.TestCase):
-    def play(self, distance):
+    def play(self, distance, *, decisions=2):
         world = StationaryWorld()
         phases, bindings = [], []
         xyz = [0., 0., -2.]
-        motion = dict(xyz=xyz, yaw_deg=0., reason='same view')
         bind = dict(action='bind', appearance='supported', ownership='supported',
                     conflict='', label='red object', description='clear boundary', reason='in front')
-        waypoint = dict(need='verify', waypoint_id='', **motion)
+        stop = dict(action='stop', waypoint_id='', reason='close enough')
         replies = [
-            ('scene', dict(action='align', scene_shared=True, view='front', azimuth_error_deg=0., **motion)),
+            ('scene', dict(action='align', scene_shared=True, view='front', prefer_current=True,
+                           waypoint_id='', reason='same view')),
             ('identify', bind),
-            ('navigate', dict(action='propose_stop', **waypoint)),
+            ('navigate', stop),
             ('identify', bind),
-            ('navigate', dict(action='stop', **waypoint)),
+            ('navigate', stop),
         ]
 
         def respond(request):
@@ -99,7 +99,7 @@ class ImageReplayTests(unittest.TestCase):
                 self.assertNotIn('目标', messages[0]['content'])
                 self.assertNotIn('寻找其中的同一物体实例', str(messages))
                 images = [part['image_url']['url'] for part in content if part['type'] == 'image_url']
-                self.assertEqual(len(images), 5)
+                self.assertEqual(len(images), 5)  # 参考图及四路实拍图，不包含俯视示意图
                 for url in images:
                     self.assertNotIn(b'staged-private', base64.b64decode(url.split(',')[1]))
             else:
@@ -110,10 +110,11 @@ class ImageReplayTests(unittest.TestCase):
                     bindings.append(foreground)
                 else:
                     self.assertEqual(state['binding'], bindings[-1])
-                    self.assertFalse(state['audit']['risk'])
-                    self.assertEqual(state['audit']['proposed_arrival'], reply['action'] == 'stop')
-                    if reply['action'] == 'propose_stop':
-                        self.assertNotIn('stop', properties['action']['enum'])
+                    self.assertEqual(state['audit']['stage'], 'propose' if len(bindings) == 1 else 'confirm')
+                    self.assertNotIn('propose_stop', properties['action']['enum'])
+                    self.assertNotIn('need', properties)
+                    if len(bindings) == 2:
+                        self.assertEqual(state['last_status'], 'stop_proposed')
                 reply = dict(reply, id=bindings[-1])
                 self.assertIn(reply['id'], properties['id']['enum'])
             self.assertEqual(set(reply), set(properties))
@@ -132,15 +133,21 @@ class ImageReplayTests(unittest.TestCase):
             core.save(root / 'episodes.json', [row])
             core.save(root / 'config.json', dict(schema=1, benchmark=launcher.BENCHMARK,
                                                 scene=row['map_name'], model='fake',
-                                                dataset='episodes.json', decisions=2))
+                                                dataset='episodes.json', decisions=decisions))
             with patch.object(adapter, 'AirSimWorld', return_value=world), \
                     patch.object(adapter.VLM, '_http_json', side_effect=respond):
                 metrics = adapter.run(launcher.configure(root / 'config.json'), root / 'results')
-            self.assertEqual(phases, [phase for phase, _ in replies])
-            self.assertEqual(bindings[0], bindings[1])
-            self.assertGreaterEqual(world.time, 2)
-            summary = core.read(root / 'results/episode_0000/summary.json')
-            self.assertEqual((summary['status'], summary['decisions']), ('stop', 2))
+            self.assertEqual(phases, ['scene'] + ['identify', 'navigate'] * decisions)
+            self.assertEqual(len(set(bindings)), 1)
+            self.assertGreaterEqual(world.time, decisions)
+            episode = root / 'results/episode_0000'
+            steps = [json.loads(line) for line in (episode / 'decisions.jsonl').read_text().splitlines()]
+            self.assertEqual([s['decision']['action'] for s in steps], ['stop'] * decisions)
+            self.assertEqual([s['execution']['status'] for s in steps], ['stop_proposed', 'stop'][:decisions])
+            self.assertEqual([s['execution']['position_ned_m'] for s in steps], [xyz] * decisions)
+            summary = core.read(episode / 'summary.json')
+            self.assertEqual(summary['status'], 'stop' if decisions == 2 else 'decision_limit')
+            self.assertEqual(summary['decisions'], decisions)
             self.assertEqual(summary['success_distance_m'], 5.)
             self.assertAlmostEqual(metrics['ne_m'], distance)
             return metrics['sr']
@@ -148,3 +155,6 @@ class ImageReplayTests(unittest.TestCase):
     def test_only_offline_scoring_sees_annotation(self):
         self.assertEqual(self.play(4.87654321), 1)
         self.assertEqual(self.play(5.12345678), 0)
+
+    def test_last_step_proposal_is_not_terminal_success(self):
+        self.assertEqual(self.play(4.87654321, decisions=1), 0)
