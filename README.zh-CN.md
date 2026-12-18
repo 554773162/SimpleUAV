@@ -28,6 +28,8 @@ python scripts/experiment.py image-prepare --config configs/experiments/image-go
 python scripts/experiment.py image-run --output outputs/image-001
 ```
 
+整图阶段先用四路未标记实拍核对 2 至 4 个空间参照。任一参照出现可信对应后即可建图并回填近期 RGB-D。取景阶段单独提供绕行、拉远和调整观察范围的 Mark。回合摘要中的 `scene_diagnostics` 可核查门控、脱困及实际抵达的标记类型。额外模型调用、缓存长度和独立搜索预算见[导航说明](docs/image-goal.md)。
+
 示例使用 `"variant": "full"`。执行 `python scripts/experiment.py image-suite --config configs/experiments/image-goal.local.json --output outputs/image-suite` 可生成 5 组主实验和 6 组消融配置，不启动服务。`baseline` 和 `viewpoint_only` 中的原版 SimpleUAV 控制器需要结构化 JSON 支持。使用 `image-review` 离线复核实例变化，使用 `image-compare` 按任务比较飞行距离，详见[实验指南](docs/image-goal.md)。
 
 图像任务采用无碰撞自主停止、距指定标注点不超过 5 米的协议。单图无标注时只记录轨迹与决策。下文的文字任务和已报告结果沿用原有设置。

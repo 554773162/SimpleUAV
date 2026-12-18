@@ -28,6 +28,8 @@ python scripts/experiment.py image-prepare --config configs/experiments/image-go
 python scripts/experiment.py image-run --output outputs/image-001
 ```
 
+Before choosing any scene waypoint, the model compares two to four spatial references across the four unmarked views. A single supported correspondence starts mapping and replays the recent RGB-D window. View matching has its own orbit, pullback and scale-adjustment marks. Check `scene_diagnostics` in the episode summary for each gate, recovery and the marks actually reached. The [image navigation guide](docs/image-goal.md) covers the additional model call, window size and separate search budget.
+
 The example selects `"variant": "full"`. To generate five comparison configurations and six ablations without starting any services, run `python scripts/experiment.py image-suite --config configs/experiments/image-goal.local.json --output outputs/image-suite`. The original SimpleUAV controller in `baseline` and `viewpoint_only` requires structured JSON. The [experiment guide](docs/image-goal.md) explains how to review ID changes offline with `image-review` and compare paired flight distances with `image-compare`.
 
 Scored runs require a collision-free autonomous stop within 5 m of the annotated instance point. Single-photo runs without annotations save traces only. The language tasks and results below use the original evaluation settings.
