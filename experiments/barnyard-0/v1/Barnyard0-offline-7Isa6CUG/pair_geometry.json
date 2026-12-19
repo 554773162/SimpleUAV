@@ -1,0 +1,34 @@
+{
+  "near13": {
+    "wider": "12-right",
+    "tighter": "13-front",
+    "axis_difference_deg": 2.7960115052638894,
+    "displacement_m": 5.931293088537017,
+    "along_first_view_m": 5.9254636449209075,
+    "transverse_m": 0.2629035846991154,
+    "depth_center_m": [
+      12.6875,
+      6.7265625
+    ],
+    "fov_deg": [
+      89.90362548828125,
+      89.90362548828125
+    ]
+  },
+  "near16": {
+    "wider": "15-right",
+    "tighter": "16-front",
+    "axis_difference_deg": 3.1310192841878175,
+    "displacement_m": 3.109930801260118,
+    "along_first_view_m": 3.1045321678600297,
+    "transverse_m": 0.18316551899500583,
+    "depth_center_m": [
+      9.6796875,
+      6.4375
+    ],
+    "fov_deg": [
+      89.90362548828125,
+      89.90362548828125
+    ]
+  }
+}

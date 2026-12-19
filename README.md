@@ -2,6 +2,14 @@
 
 <p align="center"><strong>Training-free visual search for aerial object-goal navigation.</strong></p>
 
+## Barnyard ImageGoal · Episode 0 · v1
+
+This experiment branch pairs the [original flight](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/rounds.csv) with [41 offline model responses](experiments/barnyard-0/v1/Barnyard0-offline-7Isa6CUG/results.csv). It preserves the flight code at [007ae17](https://github.com/554773162/SimpleUAV/commit/007ae17653cdf015ac6f51f671f060bee4d488ec). The online run ended with HTTP 400 during iteration 67, after 68 observations and 67 complete decision records. The offline trials test framing judgments, waypoint choices and comparisons between real views.
+
+**[实验说明与文件索引 · Data guide](experiments/barnyard-0/v1/README.md)** · [Offline report](experiments/barnyard-0/v1/Barnyard0-offline-7Isa6CUG/report.html) · [Flight replay](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/replay.html) · [RGB-D](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/barnyard-0/results/episode_0000/observations.zip) · [Tool calls](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/barnyard-0/results/episode_0000/tools.jsonl) · [Decisions](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/barnyard-0/results/episode_0000/decisions.jsonl)
+
+Download the HTML files and open them locally. The archive includes a Python consistency check that needs no simulator or GPU.
+
 <p align="center">
   <img src="https://img.shields.io/badge/Agent-Training--Free-2563eb?style=flat-square" alt="Training-free agent">
   <img src="https://img.shields.io/badge/Benchmark-UAV--ON%201.0-0f766e?style=flat-square" alt="UAV-ON 1.0">

@@ -1,0 +1,83 @@
+{
+  "9": {
+    "recorded_id": "W91",
+    "actual_status": "reached",
+    "actual_commands": 24,
+    "actual_travel_m": 6.028738334919248,
+    "all_marks": 9,
+    "n_first_pass": 4
+  },
+  "11": {
+    "recorded_id": "W100",
+    "actual_status": "reached",
+    "actual_commands": 24,
+    "actual_travel_m": 6.138108738752895,
+    "all_marks": 9,
+    "n_first_pass": 4
+  },
+  "13": {
+    "recorded_id": "W118",
+    "actual_status": "reached",
+    "actual_commands": 23,
+    "actual_travel_m": 5.990431805746728,
+    "all_marks": 6,
+    "back_to_previous": {
+      "distance_m": 5.954708530538636,
+      "relative_yaw_deg": -177.6,
+      "full": "unobserved_or_near_obstacle",
+      "first": "unobserved_or_near_obstacle",
+      "mark_camera": null,
+      "can_draw": false,
+      "endpoints": {
+        "W118": 5.680612385421338,
+        "W119": 8.276486646439013,
+        "W120": 10.274800645809508,
+        "W121": 6.200656082257785,
+        "W122": 6.1111033782875905,
+        "W123": 6.781953371717298
+      }
+    },
+    "n_first_pass": 3
+  },
+  "16": {
+    "recorded_id": "W143",
+    "actual_status": "unobserved_or_near_obstacle",
+    "actual_commands": 0,
+    "actual_travel_m": 0.0019707679748535156,
+    "all_marks": 7,
+    "back_to_previous": {
+      "distance_m": 3.140246525426914,
+      "relative_yaw_deg": -177.0,
+      "full": "unobserved_or_near_obstacle",
+      "first": "unobserved_or_near_obstacle",
+      "mark_camera": null,
+      "can_draw": false,
+      "endpoints": {
+        "W143": 8.778487823221004,
+        "W144": 4.985774325784137,
+        "W145": 6.623844194672647,
+        "W146": 7.965986761832711,
+        "W147": 6.917151801345542,
+        "W148": 5.316517220322228,
+        "W149": 4.4732702244503235
+      }
+    },
+    "n_first_pass": 3
+  },
+  "27": {
+    "recorded_id": "W222",
+    "actual_status": "unobserved_or_near_obstacle",
+    "actual_commands": 24,
+    "actual_travel_m": 5.761604268471908,
+    "all_marks": 5,
+    "n_first_pass": 2
+  },
+  "30": {
+    "recorded_id": "W237",
+    "actual_status": "unobserved_or_near_obstacle",
+    "actual_commands": 0,
+    "actual_travel_m": 0.0024437904357910156,
+    "all_marks": 4,
+    "n_first_pass": 0
+  }
+}

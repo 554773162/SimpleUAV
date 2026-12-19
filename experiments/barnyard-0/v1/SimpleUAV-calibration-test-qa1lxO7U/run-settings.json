@@ -1,0 +1,19 @@
+{
+  "variant": "full",
+  "vehicle": "Drone_1",
+  "decisions": 100,
+  "ref_fov": null,
+  "alignment_budget": 6,
+  "verification_budget": 3,
+  "clip_checkpoint": null,
+  "tool_mode": "function_calling",
+  "schema": 1,
+  "benchmark": "uavon-image-goal",
+  "scene": "Barnyard_test",
+  "model": "qwen36",
+  "mapping_backend": "sam_conceptgraphs",
+  "weights": "Qwen3.6-35B-A3B-FP8",
+  "context_length": 32768,
+  "segmentation_weights": "sam_vit_b_01ec64.pth",
+  "segmentation_sha256": "ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912"
+}

@@ -1,0 +1,6 @@
+# Preserve the recorded bytes on checkout, including CSV line endings.
+* -text
+*.html -diff
+*.zip -diff
+*.jpg -diff
+*.png -diff

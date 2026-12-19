@@ -1,0 +1,16 @@
+{
+  "benchmark": "uavon-image-goal",
+  "variant": "full",
+  "expected": 1,
+  "scene": "Barnyard_test",
+  "gpu_started": false,
+  "tool_mode": "function_calling",
+  "mapping_backend": "sam_conceptgraphs",
+  "transports": {
+    "navigation": "function_calling",
+    "scene": "function_calling"
+  },
+  "appearance": "rgb_histogram",
+  "opencv_available": true,
+  "segmentation": "sam_vit_b"
+}

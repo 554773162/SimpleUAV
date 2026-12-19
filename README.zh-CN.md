@@ -2,6 +2,14 @@
 
 <p align="center"><strong>无需任务专用训练的无人机视觉目标搜索与导航。</strong></p>
 
+## Barnyard 图像目标导航 · 第 0 集 · v1
+
+本实验分支收录 [007ae17](https://github.com/554773162/SimpleUAV/commit/007ae17653cdf015ac6f51f671f060bee4d488ec) 的历史飞行和基于该轨迹的 41 次离线多模态问答，用来检查模型能否判断取景范围、选择航点、比较不同距离的实拍。第 67 轮收到 HTTP 400，原飞行留下 68 组观测和 67 条完整决策，未完成 STOP。
+
+**[项目概述与逐文件说明](experiments/barnyard-0/v1/README.md)** · [离线报告](experiments/barnyard-0/v1/Barnyard0-offline-7Isa6CUG/report.html) · [结果表](experiments/barnyard-0/v1/Barnyard0-offline-7Isa6CUG/results.csv) · [四路回放](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/replay.html) · [观测包](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/barnyard-0/results/episode_0000/observations.zip) · [工具日志](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/barnyard-0/results/episode_0000/tools.jsonl) · [逐轮决策](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/barnyard-0/results/episode_0000/decisions.jsonl)
+
+两个 HTML 文件下载后可直接打开。归档附有离线校验脚本，无需仿真或 GPU。
+
 <p align="center">
   <img src="https://img.shields.io/badge/Agent-Training--Free-2563eb?style=flat-square" alt="无需任务专用训练">
   <img src="https://img.shields.io/badge/Benchmark-UAV--ON%201.0-0f766e?style=flat-square" alt="UAV-ON 1.0">

@@ -1,0 +1,68 @@
+﻿iteration,action,scene_call,waypoint_id,drawn_view,pixel,model_similar_view,scene_shared,status,distance_before_m,distance_after_m,rgb_depth_max_delta_ms,reason,error
+0,explore,explore,W1,front,"(85, 256)",front,False,reached,51.246,55.824,12.000256,参考图显示一座带有白色顶棚的旧谷仓。当前front视图为农田，left视图中的W1位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W1探索。,
+1,explore,explore,W11,front,"(86, 260)",left,False,unobserved_or_near_obstacle,55.841,58.47,18.000384,参考图显示一座带有白色顶棚的旧谷仓。当前left视图中的W11位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W11探索。,
+2,explore,explore,W25,left,"(257, 257)",right,False,reached,58.482,53.67,15.00032,参考图显示一座带有白色顶棚的旧谷仓。当前right视图中的W25位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W25探索。,
+3,explore,explore,W32,front,"(256, 260)",front,False,reached,53.644,48.942,21.000448,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中W32位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W32探索。,
+4,explore,explore,W41,front,"(86, 260)",front,False,reached,48.918,43.016,15.00032,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。,
+5,explore,explore,W52,front,"(255, 260)",front,False,reached,42.989,37.256,18.000384,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。,
+6,explore,explore,W62,front,"(255, 260)",front,False,unobserved_or_near_obstacle,37.232,33.134,6.000128,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。,
+7,explore,explore,W71,front,"(86, 260)",front,False,reached,33.106,27.371,12.000256,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W71位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W71探索。,
+8,explore,explore,W77,front,"(86, 260)",front,False,reached,27.345,23.854,9.000192,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W77位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W77探索。,
+9,explore,explore,W91,right,"(254, 256)",down,False,reached,23.832,19.428,9.000192,参考图显示一座带有白色顶棚的旧谷仓。当前down视图中的W91位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W91探索。,
+10,explore,explore,W93,front,"(86, 260)",front,False,reached,19.407,14.232,12.000256,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W93位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W93探索。,
+11,explore,explore,W100,front,"(255, 260)",front,False,reached,14.206,10.198,15.00032,参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W100位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W100探索。,
+12,explore,explore,W115,right,"(254, 256)",down,False,reached,10.169,13.911,27.000576,参考图显示一座带有白色顶棚的旧谷仓。当前down视图中的W115位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W115探索。,
+13,explore,explore,W118,left,"(87, 254)",front,False,reached,13.921,10.365,9.000192,当前视角位于谷仓屋顶上方，参考图显示的是谷仓的正面全景。W118位于道路旁，视野开阔，最有可能看到谷仓的正面全貌。,
+14,explore,explore,W130,right,"(84, 259)",down,False,reached,10.339,13.68,15.00032,当前down视图中的W130位置可见谷仓侧面和农田，与参考图场景最为接近，故前往W130探索。,
+15,explore,explore,W140,right,"(253, 257)",down,False,reached,13.688,15.344,12.000256,参考图显示一座带有白色顶棚的旧谷仓。当前down视图中的W140位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W140探索。,
+16,explore,explore,W143,front,"(86, 260)",front,False,unobserved_or_near_obstacle,15.354,15.383,18.000384,参考图显示谷仓正面全景。当前front视图（W143）可见谷仓屋顶侧面，视角偏高。W143位置靠近谷仓，且前方视野开阔，最有可能看到谷仓的正面全貌。,
+17,explore,explore,W150,front,"(85, 257)",front,False,reached,15.372,20.723,24.000512,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W150位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+18,explore,explore,W163,right,"(84, 259)",down,False,unobserved_or_near_obstacle,20.739,24.219,15.00032,当前down视图中的W163位置可见谷仓侧面和农田，与参考图场景最为接近，故前往W163探索。,
+19,explore,explore,W165,front,"(86, 260)",front,False,reached,24.236,29.958,6.000128,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W165位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+20,explore,explore,W170,front,"(86, 261)",front,False,reached,29.981,35.466,33.000704,当前视角位于农田，参考图显示谷仓正面全景。W170位于农田边缘，视野开阔，最有可能看到谷仓的正面全貌。,
+21,explore,explore,W178,front,"(86, 260)",front,False,unobserved_or_near_obstacle,35.484,36.26,15.00032,当前视角位于向日葵花田中，参考图显示的是谷仓正面全景。W178位于花田边缘，视野开阔，最有可能看到谷仓的正面全貌。,
+22,explore,explore,W189,left,"(87, 254)",right,False,reached,36.273,30.579,15.00032,当前视角位于农田，参考图显示谷仓正面全景。W189位于谷仓侧面，视野开阔，最有可能看到谷仓的正面全貌。,
+23,explore,explore,W195,front,"(86, 260)",front,False,reached,30.544,24.982,21.000448,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W195位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+24,explore,explore,W204,front,"(425, 260)",front,False,unobserved_or_near_obstacle,24.95,23.236,6.000128,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W204位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+25,explore,explore,W210,front,"(425, 261)",front,False,reached,23.203,19.549,18.000384,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W210位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+26,explore,explore,W217,left,"(257, 257)",right,False,unobserved_or_near_obstacle,19.526,15.238,36.000768,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W217位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+27,explore,explore,W222,front,"(255, 260)",front,False,unobserved_or_near_obstacle,15.21,11.918,12.000256,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W222位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+28,explore,explore,W227,front,"(255, 260)",front,False,unobserved_or_near_obstacle,11.901,10.854,15.00032,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W227位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+29,explore,explore,W232,front,"(256, 260)",front,False,unobserved_or_near_obstacle,10.849,12.65,21.000448,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W232位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+30,explore,explore,W237,front,"(256, 260)",front,False,unobserved_or_near_obstacle,12.66,12.653,15.00032,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W237位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+31,explore,explore,W241,right,"(85, 257)",front,False,unobserved_or_near_obstacle,12.646,12.651,21.000448,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W241位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+32,explore,explore,W243,front,"(85, 257)",front,False,unobserved_or_near_obstacle,12.644,12.649,15.00032,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W243位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+33,explore,explore,W247,right,"(85, 257)",front,False,unobserved_or_near_obstacle,12.642,12.646,18.000384,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W247位于谷仓前方，视野开阔，最有可能看到谷仓的正面全貌。,
+34,explore,explore,W249,right,"(85, 257)",front,False,unobserved_or_near_obstacle,12.64,12.644,6.000128,当前位于谷仓侧面，参考图显示谷仓正面全景。W249位于前方开阔处，最有可能看到谷仓正面全貌。,
+35,explore,explore,W251,front,"(85, 257)",front,False,unobserved_or_near_obstacle,12.638,12.642,21.000448,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。W251位于前方开阔处，最有可能看到谷仓的正面全貌。,
+36,explore,explore,W254,right,"(85, 257)",front,False,unobserved_or_near_obstacle,12.636,12.64,18.000384,当前位于谷仓侧面，参考图显示谷仓正面全景。W254位于前方开阔处，最有可能看到谷仓正面全貌。,
+37,,unresolved,—,,,front,False,invalid_decision_or_depth,12.636,12.639,12.000256,当前视角位于谷仓侧面，参考图显示的是谷仓的正面全景。尚未共视，保持悬停。,没有可见的探索航点，保持悬停重新观察
+38,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,12.000256,当前所有相机视角均未显示参考图中的谷仓正面全景，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+39,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,21.000448,当前所有视角均未匹配参考图（谷仓正面全景），且无可见航点，保持悬停。,没有可见的探索航点，保持悬停重新观察
+40,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,21.000448,当前位于谷仓侧面，参考图显示谷仓正面全景。W254位于前方开阔处，最有可能看到谷仓正面全貌。,没有可见的探索航点，保持悬停重新观察
+41,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,9.000192,当前所有相机视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+42,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前四个视角均未找到与参考图（谷仓正面）匹配的场景，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+43,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前所有视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+44,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前四个视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+45,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,6.000128,当前所有视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+46,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,9.000192,当前所有视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+47,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,6.000128,当前所有相机视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+48,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,6.000128,当前所有视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+49,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,12.000256,当前所有相机视角均与参考图不符，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+50,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,9.000192,"当前所有相机视角（front, left, right, down）均与参考图不符。参考图显示的是谷仓的正面和侧面，而当前相机视角要么偏离太远，要么只看到局部。没有可见的探索航点，需要保持悬停重新观察。",没有可见的探索航点，保持悬停重新观察
+51,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,12.000256,当前四个视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+52,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,15.00032,当前所有相机视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+53,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,12.000256,"当前所有相机视角（front, left, right, down）均与参考图不符。参考图显示的是谷仓正面和旁边的白色棚屋，而当前相机视角主要展示了谷仓侧面、道路和地面，没有看到参考图中的白色棚屋和谷仓正面。没有可见的探索航点，需要保持悬停重新观察。",没有可见的探索航点，保持悬停重新观察
+54,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前所有视角均未匹配参考图，无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+55,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前四个视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+56,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,12.000256,"当前所有相机视角（front, left, right, down）均未显示参考图中的谷仓正面全景，且无可见航点，保持悬停重新观察。",没有可见的探索航点，保持悬停重新观察
+57,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,15.00032,当前四个视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+58,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前四个视角均未找到与参考图（谷仓正面）匹配的布局。参考图显示谷仓正面和碎石地，而当前front视角主要显示道路和侧面，left/right/down视角均不匹配。没有可见的探索航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+59,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,30.00064,当前四个视角均未匹配参考图，无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+60,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,12.000256,当前四个视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+61,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,9.000192,"当前所有相机视角（front, left, right, down）均无法与参考图匹配。参考图展示了谷仓的正面全景，而当前相机视角要么偏离（如left, right），要么过于贴近（如down），且没有可见的探索航点（marks为空）。因此，保持悬停重新观察。",没有可见的探索航点，保持悬停重新观察
+62,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前所有视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+63,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前四个视角均未匹配参考图，且无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+64,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,15.00032,"当前所有相机视角（front, left, right, down）均无法与参考图匹配。参考图显示的是谷仓正面和碎石地面，而当前相机视角要么偏离（如left, right看到道路），要么过于贴近（如down看到地面细节）。由于没有可见的探索航点（marks为空），无法进行移动，因此保持悬停重新观察。",没有可见的探索航点，保持悬停重新观察
+65,,unresolved,—,,,front,False,invalid_decision_or_depth,12.639,12.639,18.000384,当前所有视角均未匹配参考图，无可见航点，保持悬停重新观察。,没有可见的探索航点，保持悬停重新观察
+66,observe,align,W255,left,"(122, 115)",front,True,unobserved_or_near_obstacle,12.639,12.639,15.00032,从W255观察ID 1,

@@ -1,0 +1,22 @@
+{
+  "request_count": 41,
+  "truncated": [
+    "E2_11_alt0"
+  ],
+  "experiment_counts": {
+    "E1": 9,
+    "E2": 16,
+    "E3": 16
+  },
+  "report_images": 176,
+  "report_links": 45,
+  "tokens": 63526,
+  "no_explanation": [
+    "E2_30_alt2",
+    "E2_9_recorded",
+    "E2_11_recorded"
+  ],
+  "models": [
+    "Qwen3.6-35B-A3B-FP8"
+  ]
+}
