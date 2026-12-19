@@ -16,6 +16,18 @@
 
 <p align="center"><a href="docs/assets/method.pdf"><img src="docs/assets/method.png" width="100%" alt="SimpleUAV 方法概览：选择目标、直线飞行、检查与停止，并结合执行反馈形成闭环。"></a></p>
 
+## Stage 1 · 独立整图视角导航
+
+按[实验指南](docs/stage1.md)验证局部观察、全局观察、绕式观察与综合判断。复制[独立配置](configs/experiments/image-stage1.example.json)为 `configs/experiments/image-stage1.local.json`，填写任务清单或单张 `goal_image`，设置模型与 AirSim 服务地址。安装下节的 Python 依赖，在 `image-run` 前启动场景和模型服务。
+
+```bash
+python scripts/experiment.py image-check --config configs/experiments/image-stage1.local.json
+python scripts/experiment.py image-prepare --config configs/experiments/image-stage1.local.json --output outputs/stage1-001
+python scripts/experiment.py image-run --output outputs/stage1-001
+```
+
+模型用当前一路相机的 `ALIGN` 结束取景。无需实例标注或建图权重。[离线盲评](docs/stage1.md#blind)分开考查是否拍到、能否确认与最终选择。完整导航协议仍可按下节运行。
+
 ## 单张参考图导航（实验分支）
 
 本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求启动对应的 AirSim 场景和兼容 Chat Completions 的多图模型服务。示例配置用 `"tool_mode": "function_calling"` 启用原生函数调用。若服务只支持结构化 JSON，准备实验前改为 `"tool_mode": "json_schema"`。两种方式共用动作和停止检查。
