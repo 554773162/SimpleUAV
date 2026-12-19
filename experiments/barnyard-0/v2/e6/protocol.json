@@ -1,0 +1,40 @@
+{
+  "stage": "e6",
+  "name": "closedloop",
+  "groups": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "start": {
+    "start_position": [
+      -282.7460905487492,
+      -107.54151603053101,
+      -10.0
+    ],
+    "start_quaternionr": [
+      0.0,
+      0.0,
+      0.27740825294681576,
+      -0.9607521330691884
+    ]
+  },
+  "budget": 40,
+  "source_sha256": {
+    "shared.py": "af1c755c5a9acbcd503c951c56558df4ef433077446265db9740895fb6375512",
+    "scene.py": "04671b563ec42017d5f6df0e3c3248b7c9f4622ace101768048f9f8520f99b6a",
+    "online6.py": "952cb2f16d0ee71ba7791eb0bab8d7bab338fbb2c82f0d6dbf2e3bbc657bf97c",
+    "reference.jpg": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44"
+  },
+  "source_commit": "007ae17653cdf015ac6f51f671f060bee4d488ec",
+  "model": "Qwen3.6-35B-A3B-FP8",
+  "history": "one previous raw 4-camera set only in B and D",
+  "explicit": "C and D",
+  "scan_angles": [
+    -90,
+    90,
+    180
+  ],
+  "goal": "match reference viewpoint only"
+}

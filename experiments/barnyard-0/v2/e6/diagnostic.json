@@ -1,0 +1,38 @@
+{
+  "A": {
+    "first": "MOVE(W2)",
+    "peak_consecutive_scans": 2,
+    "altitude_loss_m": 6.518946886062622,
+    "requested_descent_m": 0.0,
+    "num_guard": 17,
+    "num_collisions": 0,
+    "final": "ALIGN(front)"
+  },
+  "B": {
+    "first": "MOVE(W2)",
+    "peak_consecutive_scans": 11,
+    "altitude_loss_m": 2.092482089996338,
+    "requested_descent_m": 0.0,
+    "num_guard": 4,
+    "num_collisions": 0,
+    "final": "ALIGN(left)"
+  },
+  "C": {
+    "first": "MOVE(W1)",
+    "peak_consecutive_scans": 2,
+    "altitude_loss_m": 1.479400634765625,
+    "requested_descent_m": 0.0,
+    "num_guard": 4,
+    "num_collisions": 0,
+    "final": "ALIGN(front)"
+  },
+  "D": {
+    "first": "MOVE(W1)",
+    "peak_consecutive_scans": 1,
+    "altitude_loss_m": 1.3085498809814453,
+    "requested_descent_m": 0.0,
+    "num_guard": 3,
+    "num_collisions": 0,
+    "final": "ALIGN(front)"
+  }
+}

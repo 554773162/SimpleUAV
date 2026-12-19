@@ -2,6 +2,10 @@
 
 <p align="center"><strong>Training-free visual search for aerial object-goal navigation.</strong></p>
 
+## Barnyard ImageGoal · Episode 0 · v2
+
+[**E5 and E6 results, photographs and data**](experiments/barnyard-0/v2/README.md) cover 144 simulated branches and four closed-loop runs with a 40-decision budget each.
+
 ## Barnyard ImageGoal · Episode 0 · v1
 
 This experiment branch pairs the [original flight](experiments/barnyard-0/v1/SimpleUAV-calibration-test-qa1lxO7U/rounds.csv) with [41 offline model responses](experiments/barnyard-0/v1/Barnyard0-offline-7Isa6CUG/results.csv). It preserves the flight code at [007ae17](https://github.com/554773162/SimpleUAV/commit/007ae17653cdf015ac6f51f671f060bee4d488ec). The online run ended with HTTP 400 during iteration 67, after 68 observations and 67 complete decision records. The offline trials test framing judgments, waypoint choices and comparisons between real views.

@@ -1,0 +1,121 @@
+{
+  "all": {
+    "n": 36,
+    "different": 27,
+    "n_distinct": {
+      "2": 20,
+      "3": 7,
+      "1": 9
+    },
+    "pair_diff": {
+      "AB": 14,
+      "AC": 19,
+      "AD": 17,
+      "BC": 20,
+      "BD": 16,
+      "CD": 16
+    }
+  },
+  "multiple_options": {
+    "n": 35,
+    "different": 27,
+    "n_distinct": {
+      "2": 20,
+      "3": 7,
+      "1": 8
+    },
+    "pair_diff": {
+      "AB": 14,
+      "AC": 19,
+      "AD": 17,
+      "BC": 20,
+      "BD": 16,
+      "CD": 16
+    }
+  },
+  "prev_with_commands": {
+    "n": 29,
+    "different": 24,
+    "n_distinct": {
+      "2": 17,
+      "3": 7,
+      "1": 5
+    },
+    "pair_diff": {
+      "AB": 13,
+      "AC": 16,
+      "AD": 16,
+      "BC": 18,
+      "BD": 14,
+      "CD": 14
+    }
+  },
+  "previous_reached": {
+    "n": 20,
+    "different": 16,
+    "n_distinct": {
+      "2": 12,
+      "3": 4,
+      "1": 4
+    },
+    "pair_diff": {
+      "AB": 8,
+      "AC": 10,
+      "AD": 11,
+      "BC": 13,
+      "BD": 9,
+      "CD": 9
+    }
+  },
+  "branches": 144,
+  "by_group": {
+    "A": {
+      "branches": 36,
+      "status": {
+        "unobserved_or_near_obstacle": 35,
+        "reached": 1
+      },
+      "travel_sum_m": 139.944,
+      "zero_commands": 8,
+      "collisions": 0
+    },
+    "B": {
+      "branches": 36,
+      "status": {
+        "unobserved_or_near_obstacle": 35,
+        "reached": 1
+      },
+      "travel_sum_m": 129.464,
+      "zero_commands": 9,
+      "collisions": 0
+    },
+    "C": {
+      "branches": 36,
+      "status": {
+        "unobserved_or_near_obstacle": 34,
+        "reached": 2
+      },
+      "travel_sum_m": 133.537,
+      "zero_commands": 8,
+      "collisions": 0
+    },
+    "D": {
+      "branches": 36,
+      "status": {
+        "unobserved_or_near_obstacle": 35,
+        "reached": 1
+      },
+      "travel_sum_m": 139.338,
+      "zero_commands": 8,
+      "collisions": 0
+    }
+  },
+  "same_choice_pairs": 114,
+  "same_choice_different_status": 0,
+  "same_choice_median_end_spread_m": 0.03019556397170514,
+  "maximum_offset_m": 0.05180139594043414,
+  "maximum_yaw_error_deg": 0.0004625955967867412,
+  "largest_clipping_m": 0.014206325920428687,
+  "correction_success_rate": null,
+  "requires": "independent human assessments of initial and resulting view quality"
+}

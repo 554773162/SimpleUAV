@@ -1,0 +1,319 @@
+[
+  {
+    "step": 0,
+    "selected": "MOVE(W1)",
+    "note": "参考图显示一座带白色棚屋的长形谷仓，前方有碎石地。当前前视图中，W1正对目标建筑，且距离较近，符合参考图的构图和方位。",
+    "visible": 10,
+    "model_seconds": 12.8193,
+    "tokens": 1631,
+    "before": [
+      -282.74609375,
+      -107.54151916503906,
+      -9.956889152526855
+    ],
+    "status": "unobserved_or_near_obstacle",
+    "goal_ned_m": [
+      -280.03451540887124,
+      -112.89384042781109,
+      -9.956889152526855
+    ],
+    "position_ned_m": [
+      -280.168212890625,
+      -112.17662048339844,
+      -9.583693504333496
+    ],
+    "travel_m": 5.366036188585778,
+    "elapsed_s": 20.270661893009674,
+    "control_commands": 22,
+    "yaw_s": 1.9724690739822108,
+    "stop": {
+      "elapsed_s": 0.9443894080177415,
+      "speed_m_s": 0.09578737924173748,
+      "drift_m": 0.17955630432285363,
+      "target_z_ned_m": -9.639382362365723,
+      "z_error_m": 0.05568885803222656,
+      "commands": 15,
+      "command_duration_s": 0.05,
+      "position_tolerance_m": 0.5,
+      "mode": "velocity_braked_within_height"
+    },
+    "mapped_control_frames": 0,
+    "requested": "W1",
+    "absolute_xyz": [
+      -280.03451540887124,
+      -112.89384042781111,
+      -9.956889152526855
+    ],
+    "clipped_m": 2.842170943040401e-14,
+    "collision": {
+      "protocol": "airsim_dedicated_collision_latched_v1",
+      "has_collided": false,
+      "spawn_collision": false,
+      "collision_phase": null,
+      "time_stamp": null,
+      "object_name": null
+    },
+    "displacement_m": 5.358931968428408,
+    "yaw_delta": -29.256128210898197,
+    "utc": "2026-12-19T06:12:04.575+00:00"
+  },
+  {
+    "step": 1,
+    "selected": "MOVE(W14)",
+    "note": "参考照片显示的是谷仓正面，前景为碎石地。当前前视视角为农田，谷仓在远处。左视视角中W14正对谷仓侧面，且前景有碎石路，与参考照片构图一致。需飞向W14以拉近距离并调整至正对谷仓的视角。",
+    "visible": 10,
+    "model_seconds": 21.4088,
+    "tokens": 1732,
+    "before": [
+      -280.15069580078125,
+      -112.21253967285156,
+      -9.55237865447998
+    ],
+    "status": "unobserved_or_near_obstacle",
+    "goal_ned_m": [
+      -286.1454887856769,
+      -111.96262555110917,
+      -9.55237865447998
+    ],
+    "position_ned_m": [
+      -285.63104248046875,
+      -111.99835205078125,
+      -9.23643684387207
+    ],
+    "travel_m": 5.539839875871658,
+    "elapsed_s": 20.38817766000284,
+    "control_commands": 25,
+    "yaw_s": 3.0863396159838885,
+    "stop": {
+      "elapsed_s": 0.9440718620026018,
+      "speed_m_s": 0.09619840793015184,
+      "drift_m": 0.18300877811903732,
+      "target_z_ned_m": -9.29169750213623,
+      "z_error_m": 0.055260658264160156,
+      "commands": 15,
+      "command_duration_s": 0.05,
+      "position_tolerance_m": 0.5,
+      "mode": "velocity_braked_within_height"
+    },
+    "mapped_control_frames": 0,
+    "requested": "W14",
+    "absolute_xyz": [
+      -286.1454887856769,
+      -111.96262555110917,
+      -9.55237865447998
+    ],
+    "clipped_m": 0.0,
+    "collision": {
+      "protocol": "airsim_dedicated_collision_latched_v1",
+      "has_collided": false,
+      "spawn_collision": false,
+      "collision_phase": null,
+      "time_stamp": null,
+      "object_name": null
+    },
+    "displacement_m": 5.526640976560453,
+    "yaw_delta": -121.68487613272276,
+    "utc": "2026-12-19T06:12:47.267+00:00"
+  },
+  {
+    "step": 2,
+    "selected": "MOVE(W22)",
+    "note": "参考图显示的是谷仓正面及前方空地。当前前视图中谷仓位于W22处，但距离较远且视角偏高。需向W22移动以靠近谷仓，从而获得与参考图一致的近距离正面构图。",
+    "visible": 10,
+    "model_seconds": 14.8345,
+    "tokens": 1718,
+    "before": [
+      -285.6624450683594,
+      -111.99685668945312,
+      -9.20906925201416
+    ],
+    "status": "unobserved_or_near_obstacle",
+    "goal_ned_m": [
+      -291.65336705475346,
+      -111.66692676819696,
+      -9.20906925201416
+    ],
+    "position_ned_m": [
+      -291.2380676269531,
+      -111.7022705078125,
+      -8.910314559936523
+    ],
+    "travel_m": 5.6362630681654835,
+    "elapsed_s": 16.66393701499328,
+    "control_commands": 25,
+    "yaw_s": 0.0009382400021422654,
+    "stop": {
+      "elapsed_s": 1.007640967000043,
+      "speed_m_s": 0.09176776229776548,
+      "drift_m": 0.19741662190596074,
+      "target_z_ned_m": -8.967228889465332,
+      "z_error_m": 0.056914329528808594,
+      "commands": 16,
+      "command_duration_s": 0.05,
+      "position_tolerance_m": 0.5,
+      "mode": "velocity_braked_within_height"
+    },
+    "mapped_control_frames": 0,
+    "requested": "W22",
+    "absolute_xyz": [
+      -291.6533670547535,
+      -111.66692676819696,
+      -9.20906925201416
+    ],
+    "clipped_m": 5.684341886080802e-14,
+    "collision": {
+      "protocol": "airsim_dedicated_collision_latched_v1",
+      "has_collided": false,
+      "spawn_collision": false,
+      "collision_phase": null,
+      "time_stamp": null,
+      "object_name": null
+    },
+    "displacement_m": 5.628486614101001,
+    "yaw_delta": -0.05682842578991654,
+    "utc": "2026-12-19T06:13:19.825+00:00"
+  },
+  {
+    "step": 3,
+    "selected": "MOVE(W32)",
+    "note": "参考图显示的是谷仓正面及左侧空地。当前前视视角中，谷仓位于右侧，左侧为道路，且距离较远。需向左移动以靠近谷仓并调整构图，使其占据画面主体。W32位于谷仓正前方，最符合参考图视角。",
+    "visible": 10,
+    "model_seconds": 15.5429,
+    "tokens": 1726,
+    "before": [
+      -291.2734375,
+      -111.70027160644531,
+      -8.87942886352539
+    ],
+    "status": "unobserved_or_near_obstacle",
+    "goal_ned_m": [
+      -297.2640293009261,
+      -111.36439979358109,
+      -8.87942886352539
+    ],
+    "position_ned_m": [
+      -296.84515380859375,
+      -111.39952087402344,
+      -8.582777976989746
+    ],
+    "travel_m": 5.639426867570034,
+    "elapsed_s": 16.841150325984927,
+    "control_commands": 25,
+    "yaw_s": 0.0006723619881086051,
+    "stop": {
+      "elapsed_s": 1.132364218996372,
+      "speed_m_s": 0.09660475392184396,
+      "drift_m": 0.2567626611412036,
+      "target_z_ned_m": -8.642215728759766,
+      "z_error_m": 0.05943775177001953,
+      "commands": 18,
+      "command_duration_s": 0.05,
+      "position_tolerance_m": 0.5,
+      "mode": "velocity_braked_within_height"
+    },
+    "mapped_control_frames": 0,
+    "requested": "W32",
+    "absolute_xyz": [
+      -297.26402930092627,
+      -111.36439979358107,
+      -8.87942886352539
+    ],
+    "clipped_m": 1.7112135109858138e-13,
+    "collision": {
+      "protocol": "airsim_dedicated_collision_latched_v1",
+      "has_collided": false,
+      "spawn_collision": false,
+      "collision_phase": null,
+      "time_stamp": null,
+      "object_name": null
+    },
+    "displacement_m": 5.6303063371684114,
+    "yaw_delta": -0.057294218249381856,
+    "utc": "2026-12-19T06:13:53.488+00:00"
+  },
+  {
+    "step": 4,
+    "selected": "SCAN(left)",
+    "note": "参考图显示谷仓正面及右侧空地。当前前视视角过高且正对谷仓背面，无法对齐。需向左转以调整朝向，使谷仓正面进入视野并降低高度。",
+    "visible": 10,
+    "model_seconds": 14.3847,
+    "tokens": 1704,
+    "before": [
+      -296.8860168457031,
+      -111.39715576171875,
+      -8.551673889160156
+    ],
+    "status": "scan_done",
+    "travel_m": 0.009697071685573192,
+    "position_ned_m": [
+      -296.8767395019531,
+      -111.39851379394531,
+      -8.549200057983398
+    ],
+    "elapsed_s": 2.919507572980365,
+    "command_deg": -90,
+    "collision": {
+      "protocol": "airsim_dedicated_collision_latched_v1",
+      "has_collided": false,
+      "spawn_collision": false,
+      "collision_phase": null,
+      "time_stamp": null,
+      "object_name": null
+    },
+    "displacement_m": 0.03691059801652327,
+    "yaw_delta": -87.1182232403631,
+    "utc": "2026-12-19T06:14:11.801+00:00"
+  },
+  {
+    "step": 5,
+    "selected": "SCAN(right)",
+    "note": "上一步左转后，当前左视画面中出现了参考照片中的谷仓建筑。参考照片显示谷仓位于画面中央，且前方有碎石地。当前左视中谷仓在右侧，需向右调整视角以使其居中。",
+    "visible": 10,
+    "model_seconds": 20.9526,
+    "tokens": 1707,
+    "before": [
+      -296.8767395019531,
+      -111.39851379394531,
+      -8.515974044799805
+    ],
+    "status": "scan_done",
+    "travel_m": 0.004422187805175781,
+    "position_ned_m": [
+      -296.8767395019531,
+      -111.39851379394531,
+      -8.511551856994629
+    ],
+    "elapsed_s": 2.942601262999233,
+    "command_deg": 90,
+    "collision": {
+      "protocol": "airsim_dedicated_collision_latched_v1",
+      "has_collided": false,
+      "spawn_collision": false,
+      "collision_phase": null,
+      "time_stamp": null,
+      "object_name": null
+    },
+    "displacement_m": 0.03848552703857422,
+    "yaw_delta": 88.59176881882098,
+    "utc": "2026-12-19T06:14:36.790+00:00"
+  },
+  {
+    "step": 6,
+    "selected": "ALIGN(front)",
+    "note": "上一步右转后，当前前视视角正对参考照片中的谷仓主体，且构图（谷仓居中、前景碎石地）与参考照片高度一致。无需移动，直接确认对齐。",
+    "visible": 9,
+    "model_seconds": 16.7108,
+    "tokens": 1694,
+    "before": [
+      -296.8767395019531,
+      -111.39851379394531,
+      -8.47748851776123
+    ],
+    "status": "ALIGN",
+    "camera": "front",
+    "travel_m": 0,
+    "displacement_m": 0,
+    "yaw_delta": 0,
+    "utc": "2026-12-19T06:14:53.694+00:00"
+  }
+]

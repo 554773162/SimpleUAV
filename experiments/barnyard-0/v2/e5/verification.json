@@ -1,0 +1,504 @@
+{
+  "completed": 144,
+  "valid_rgbd_sets": 288,
+  "max_delta_ms": 99.002112,
+  "median_control_cycle_s": 0.6808557990007102,
+  "old_waypoint_repeat_n": 70,
+  "old_repeat_states": 31,
+  "old_reached": 34,
+  "new_reached": 5,
+  "old_reached_new_guard": 29,
+  "median_endpoint_difference_m": 0.48384389220239626,
+  "repeat": [
+    {
+      "round": 2,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.4981882458602647
+    },
+    {
+      "round": 2,
+      "group": "D",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7504149524956784
+    },
+    {
+      "round": 3,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5045546910413163
+    },
+    {
+      "round": 3,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.74723274176958
+    },
+    {
+      "round": 3,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7301455947748369
+    },
+    {
+      "round": 5,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6726509557960545
+    },
+    {
+      "round": 5,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.4688502190291823
+    },
+    {
+      "round": 5,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.4013246888785811
+    },
+    {
+      "round": 6,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.39632337299511533
+    },
+    {
+      "round": 6,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.43967924493750127
+    },
+    {
+      "round": 7,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7765540884543517
+    },
+    {
+      "round": 8,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5495555554616792
+    },
+    {
+      "round": 8,
+      "group": "D",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5402920066298933
+    },
+    {
+      "round": 9,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.4437571255449337
+    },
+    {
+      "round": 10,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6393686261985578
+    },
+    {
+      "round": 10,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6053463537939988
+    },
+    {
+      "round": 11,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5762510187380936
+    },
+    {
+      "round": 11,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6957155583709439
+    },
+    {
+      "round": 12,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6553090721308139
+    },
+    {
+      "round": 14,
+      "group": "C",
+      "old": "reached",
+      "new": "reached",
+      "endpoint_separation_m": 0.21748792801659647
+    },
+    {
+      "round": 15,
+      "group": "A",
+      "old": "reached",
+      "new": "reached",
+      "endpoint_separation_m": 0.28856419904534947
+    },
+    {
+      "round": 15,
+      "group": "B",
+      "old": "reached",
+      "new": "reached",
+      "endpoint_separation_m": 0.3016478321875514
+    },
+    {
+      "round": 15,
+      "group": "C",
+      "old": "reached",
+      "new": "reached",
+      "endpoint_separation_m": 0.3021120472437473
+    },
+    {
+      "round": 15,
+      "group": "D",
+      "old": "reached",
+      "new": "reached",
+      "endpoint_separation_m": 0.3098786344325281
+    },
+    {
+      "round": 16,
+      "group": "A",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.08750915028473126
+    },
+    {
+      "round": 16,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.08773921315296468
+    },
+    {
+      "round": 16,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.08739594567833052
+    },
+    {
+      "round": 16,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.08703975673002308
+    },
+    {
+      "round": 17,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7327101178073128
+    },
+    {
+      "round": 17,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7321900174784179
+    },
+    {
+      "round": 17,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5042424094833181
+    },
+    {
+      "round": 17,
+      "group": "D",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6111222583480405
+    },
+    {
+      "round": 18,
+      "group": "A",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.31944007316975154
+    },
+    {
+      "round": 18,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.3210125913680232
+    },
+    {
+      "round": 18,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.31777560258555243
+    },
+    {
+      "round": 18,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.08466923516392257
+    },
+    {
+      "round": 19,
+      "group": "A",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6563988868334631
+    },
+    {
+      "round": 19,
+      "group": "B",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5787308316024347
+    },
+    {
+      "round": 19,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6112668954069996
+    },
+    {
+      "round": 20,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5907331626562913
+    },
+    {
+      "round": 20,
+      "group": "D",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7137059383384327
+    },
+    {
+      "round": 22,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5643413027544402
+    },
+    {
+      "round": 23,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7371864295511508
+    },
+    {
+      "round": 24,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.14334800571693943
+    },
+    {
+      "round": 25,
+      "group": "C",
+      "old": "reached",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5244351226386362
+    },
+    {
+      "round": 26,
+      "group": "A",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.4406201266530659
+    },
+    {
+      "round": 26,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.518950479056457
+    },
+    {
+      "round": 27,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.5119029156874586
+    },
+    {
+      "round": 27,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.4694995385445278
+    },
+    {
+      "round": 28,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6387766586867473
+    },
+    {
+      "round": 28,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.6897966624790568
+    },
+    {
+      "round": 28,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.8187540266670514
+    },
+    {
+      "round": 29,
+      "group": "A",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.8334042632426613
+    },
+    {
+      "round": 29,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7606860152110579
+    },
+    {
+      "round": 29,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7759912878673116
+    },
+    {
+      "round": 29,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.7298128434685676
+    },
+    {
+      "round": 30,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.0767860642396343
+    },
+    {
+      "round": 31,
+      "group": "A",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.07053136825561523
+    },
+    {
+      "round": 31,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.07216143608093262
+    },
+    {
+      "round": 31,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06687521934509277
+    },
+    {
+      "round": 31,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.054766178131103516
+    },
+    {
+      "round": 32,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06972289085388184
+    },
+    {
+      "round": 33,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06878519058227539
+    },
+    {
+      "round": 33,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06705212593078613
+    },
+    {
+      "round": 34,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.0641939640045166
+    },
+    {
+      "round": 34,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06385374069213867
+    },
+    {
+      "round": 36,
+      "group": "A",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06822562217712402
+    },
+    {
+      "round": 36,
+      "group": "B",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06946158409118652
+    },
+    {
+      "round": 36,
+      "group": "C",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.07162785530090332
+    },
+    {
+      "round": 36,
+      "group": "D",
+      "old": "unobserved_or_near_obstacle",
+      "new": "unobserved_or_near_obstacle",
+      "endpoint_separation_m": 0.06683707237243652
+    }
+  ]
+}

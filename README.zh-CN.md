@@ -2,6 +2,10 @@
 
 <p align="center"><strong>无需任务专用训练的无人机视觉目标搜索与导航。</strong></p>
 
+## Barnyard 图像目标导航 · 第 0 集 · v2
+
+[**E5、E6 实验结果、实拍与数据下载**](experiments/barnyard-0/v2/README.md) 收录 144 次同状态分支仿真和四条各最多 40 次决策的闭环轨迹。
+
 ## Barnyard 图像目标导航 · 第 0 集 · v1
 
 本实验分支收录 [007ae17](https://github.com/554773162/SimpleUAV/commit/007ae17653cdf015ac6f51f671f060bee4d488ec) 的历史飞行和基于该轨迹的 41 次离线多模态问答，用来检查模型能否判断取景范围、选择航点、比较不同距离的实拍。第 67 轮收到 HTTP 400，原飞行留下 68 组观测和 67 条完整决策，未完成 STOP。
