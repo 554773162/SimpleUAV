@@ -24,6 +24,8 @@ _FULL = Method()
 _MAPPING = Method(viewpoint=False, active_observation=False, provisional_stop=False)
 _BASELINE = replace(_MAPPING, mapping=False, calibration=False, dynamic_binding=False)
 
+# 独立取景协议不参加以 STOP 和 5 米距离计分的 VARIANTS 对照组。
+STAGE1 = "stage1"
 VARIANTS = {
     "baseline": _BASELINE,
     "viewpoint_only": replace(_BASELINE, viewpoint=True),
@@ -43,3 +45,9 @@ def method(variant):
     if not isinstance(variant, str) or variant not in VARIANTS:
         raise ValueError("variant 必须为 " + ", ".join(VARIANTS))
     return VARIANTS[variant]
+
+
+def transports(variant, mode):
+    if variant == STAGE1:
+        return {STAGE1: mode}
+    return method(variant).transports(mode)

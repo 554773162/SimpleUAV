@@ -5,6 +5,9 @@ import json
 _MOVE = ("waypoint_id",)
 _EVIDENCE = ("id", "appearance", "ownership", "label", "description")
 _SPECS = {
+    "stage1": {
+        "choose_view": ("仅选择本轮提供的一个观察、转向、移动或对齐选项。", ("choice",)),
+    },
     "layout": {
         "report_layout": ("逐项报告空间对应和取景尺度，不选择动作。",
                           ("ref_elements", "observed_element_camera_map", "relative_azimuth_and_scale",
@@ -75,7 +78,7 @@ def decode(call, phase, functions, data, unique_pairs):
     args = json.loads(fn["arguments"], object_pairs_hook=unique_pairs)
     if not isinstance(args, dict) or set(args) != set(spec["parameters"]["required"]):
         raise ValueError("函数参数与本轮声明不一致")
-    if phase in ("describe", "layout"):
+    if phase in ("describe", "layout", "stage1"):
         return args
     if phase == "identify":
         defaults = dict(id=0, appearance="unknown", ownership="unknown", conflict="",

@@ -38,6 +38,8 @@ def _run(root):
 
     frozen = verified_snapshot(root)
     config = read(frozen / 'config.json')
+    if config.get('variant') == 'stage1':
+        raise ValueError('stage1 取景实验不参与 5 米配对比较，请使用 scripts/stage1_review.py')
     if 'dataset' not in config:
         raise ValueError('配对比较需要带起点与标注点的 dataset')
     receipt = read(root / 'portable-contract.json')
@@ -131,6 +133,8 @@ def report(args):
     results = args.output.resolve() / 'results'
     if not (results / 'summary.json').is_file():
         raise ValueError('image-review 需要已结算的实验根目录')
+    if read(results / 'summary.json').get('variant') == 'stage1':
+        raise ValueError('stage1 只复核取景，请使用 scripts/stage1_review.py')
     review = review_results(results, args.labels)
     template = review.pop('template')
     if args.template:

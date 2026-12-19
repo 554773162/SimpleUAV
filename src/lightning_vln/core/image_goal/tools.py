@@ -196,7 +196,7 @@ def _unique_pairs(pairs):
     return dict(pairs)
 
 
-def invoke(model, phase, iteration, prompt, fields, data, images, *, exchange=None):
+def invoke(model, phase, iteration, prompt, fields, data, images, *, exchange=None, version=VERSION):
     """复用已有 OpenAI-compatible 结构化传输、错误修复和原始响应留档。"""
     schema = {"type": "object", "properties": fields, "required": list(fields),
               "additionalProperties": False}
@@ -265,6 +265,6 @@ def invoke(model, phase, iteration, prompt, fields, data, images, *, exchange=No
                 exchange[:] = [call]
             return reply
 
-        return model._query(messages, None, parse_call, iteration, "image_goal_" + phase, VERSION,
+        return model._query(messages, None, parse_call, iteration, "image_goal_" + phase, version,
                             functions=functions)
-    return model._query(messages, schema, parse, iteration, "image_goal_" + phase, VERSION)
+    return model._query(messages, schema, parse, iteration, "image_goal_" + phase, version)
