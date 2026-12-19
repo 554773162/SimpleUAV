@@ -87,7 +87,9 @@ def run(config, output):
         from lightning_vln.core.image_goal.stage1 import run_stage1 as navigate
         protocol = STAGE1_PROTOCOL
         limits = Limits(decisions=config['decisions'])
-        backend, options = 'none', {}
+        search = config.get('stage1_search', 'v3')
+        backend = 'none'
+        options = {} if search == 'v3' else dict(search=search)
     else:
         from lightning_vln.core.image_goal.agent import run_image_goal as navigate
         from lightning_vln.core.image_goal.mapping import sam_segmenter
@@ -107,6 +109,8 @@ def run(config, output):
     mapping = dict(variant=variant, mapping_backend=backend,
                    transports=transports(variant, config.get('tool_mode', 'json_schema')),
                    appearance='none' if backend == 'none' else 'openclip_vit_h_14' if config.get('clip_checkpoint') else 'rgb_histogram')
+    if stage1:
+        mapping['stage1_search'] = search
     world = AirSimWorld(config['airsim_host'], config['airsim_port'], config['vehicle'])
     results = []
     try:

@@ -33,13 +33,15 @@ def configure(path, *, check_weights=True):
     if 'min_baseline_deg' in cfg:
         raise ValueError('已取消按视角阈值强制侧看，请删除 min_baseline_deg 后重新准备实验')
     stage1 = cfg.get('variant') == STAGE1
-    defaults = COMMON if stage1 else DEFAULTS
+    defaults = dict(COMMON, stage1_search='v3') if stage1 else DEFAULTS
     fields = {'schema', 'benchmark', 'scene', 'dataset', 'goal_image', 'model', 'mapping_backend'}
     extra = set(cfg) - set(defaults) - fields
     if extra or ('dataset' in cfg) == ('goal_image' in cfg):
         raise ValueError(f'只选 dataset 或 goal_image 之一，未知配置项 {sorted(extra)}')
     cfg = defaults | cfg
     if stage1:
+        if cfg['stage1_search'] not in ('v3', 'v1', 'v1_then_observe'):
+            raise ValueError('stage1_search 仅支持 v3、v1 或 v1_then_observe')
         if cfg.setdefault('mapping_backend', 'none') != 'none':
             raise ValueError('stage1 仅接受 mapping_backend=none')
     elif not method(cfg['variant']).mapping:
@@ -141,6 +143,7 @@ def command(action, config, output):
                   segmentation='none' if disabled else 'sam_vit_b' if cfg['sam_checkpoint'] else 'rgbd')
     if cfg['variant'] == STAGE1:
         result['metric_protocol'] = STAGE1_PROTOCOL
+        result['stage1_search'] = cfg['stage1_search']
     if action == 'image-prepare':
         if any(root.is_relative_to(REPO / name) for name in ('src', 'scripts')):
             raise ValueError('不能在源码目录内准备实验')
@@ -150,7 +153,8 @@ def command(action, config, output):
         clone(REPO / 'scripts/portable_experiments', frozen / 'scripts/portable_experiments')
         shutil.copyfile(REPO / 'scripts/experiment.py', frozen / 'scripts/experiment.py')
         if cfg['variant'] == STAGE1:
-            shutil.copyfile(REPO / 'scripts/stage1_review.py', frozen / 'scripts/stage1_review.py')
+            for script in ('stage1_review.py', 'stage1_replay.py'):
+                shutil.copyfile(REPO / 'scripts' / script, frozen / 'scripts' / script)
         save(frozen / 'config.json', cfg)
         save(root / 'portable-contract.json', dict(root=str(root), benchmark=BENCHMARK,
                                                   inputs=hashes, files=files(frozen)))

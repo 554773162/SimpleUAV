@@ -6,7 +6,7 @@ import numpy as np
 
 from lightning_vln.core.agent import NavigationHooks, run_agent, write_jsonl
 from lightning_vln.core.geometry import rotation
-from lightning_vln.core.types import View
+from lightning_vln.core.types import VIEWS, View
 
 from . import tools
 from .execution import flight
@@ -74,6 +74,22 @@ class History:
                                translation_commanded=bool(feedback.get("control_commands"))))
 
 
+def _actions(ids):
+    return [f"MOVE({key})" for key in ids] + ["SCAN(left)", "SCAN(right)", "SCAN(back)"]
+
+
+def _ask_choice(model, step, data, images):
+    return tools.invoke(model, STAGE1, step, COMMON + "\n" + TASKS[data["phase"]],
+                        dict(choice=tools.choices(data["options"])), data, images, version=VERSION)
+
+
+def ask_local_v3(model, step, images, ids, recent):
+    """同帧回放用原版未保留照片的 local 请求。"""
+    choices = _actions(ids) + [f"KEEP({name})" for name in VIEWS]
+    data = dict(phase="local", recent=recent, options=choices, mark_types=dict.fromkeys(ids, "explore"))
+    return _ask_choice(model, step, data, images)
+
+
 def scan_direction(obs, direction):
     forward = rotation(obs.views["front"].quaternion)[:, 0].copy()
     forward[2] = 0.
@@ -135,7 +151,7 @@ class Stage1Policy:
         images = [("原始参考照片", self.reference)]
         for key, photo in self.photos.items():
             images.append((f"{key} 实拍 第{photo.iteration}轮 {photo.camera}", photo.view.rgb))
-        choices = [f"MOVE({key})" for key in marks] + ["SCAN(left)", "SCAN(right)", "SCAN(back)"]
+        choices = _actions(marks)
         previous_iteration = None
         if not must_fly:
             if phase == "review":
@@ -155,8 +171,7 @@ class Stage1Policy:
                    has_depth_anchor=anchor is not None, recent=data["recent"],
                    previous_iteration=previous_iteration, visible=visible, options=choices)
         try:
-            reply = tools.invoke(self.model, STAGE1, step, COMMON + "\n" + TASKS[phase],
-                                 dict(choice=tools.choices(choices)), data, images + current, version=VERSION)
+            reply = _ask_choice(self.model, step, data, images + current)
         except ValueError:
             write_jsonl(self.trace, dict(**log, choice=None))
             raise
@@ -229,8 +244,15 @@ class Stage1Policy:
                     alignment=self.alignment, mapped_frames=0)
 
 
-def run_stage1(world, model, reference, output, limits):
-    policy = Stage1Policy(model, reference, output, limits)
-    hooks = NavigationHooks(context_factory=History, execute_decision=policy.execute,
-                            terminal_statuses=("aligned", "collision"), summary_fields=policy.summary)
+def run_stage1(world, model, reference, output, limits, *, search="v3"):
+    if search == "v3":
+        policy, history = Stage1Policy(model, reference, output, limits), History
+    elif search in ("v1", "v1_then_observe"):
+        from .stage1_search import SearchHistory, SearchPolicy
+        policy, history = SearchPolicy(model, reference, output, limits, search), SearchHistory
+    else:
+        raise ValueError("未知 Stage 1 探索模式")
+    hooks = NavigationHooks(context_factory=history, execute_decision=policy.execute,
+                            terminal_statuses=("aligned", "collision", "viewpoint_fallback"),
+                            summary_fields=policy.summary)
     return run_agent(world, policy, "", output, limits, hooks=hooks)

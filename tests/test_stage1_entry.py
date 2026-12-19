@@ -31,7 +31,9 @@ class Stage1EntryTests(unittest.TestCase):
 
     def test_ignores_target_annotations_and_rejects_navigation_settings(self):
         self.assertNotIn('stage1', VARIANTS)
-        rows = adapter.tasks(launcher.configure(self.config))
+        cfg = launcher.configure(self.config)
+        self.assertEqual(cfg['stage1_search'], 'v3')
+        rows = adapter.tasks(cfg)
         for row in rows:
             self.assertEqual(set(row), {'position', 'quaternion', 'episode_id', 'goal_image'})
         for field in (dict(mapping_backend='rgbd'), dict(sam_checkpoint='missing.pth'),
@@ -45,11 +47,51 @@ class Stage1EntryTests(unittest.TestCase):
         self.assertEqual(checked['transports'], {'stage1': 'function_calling'})
         self.assertEqual(checked['expected'], 1)
 
+    def test_search_mode_is_stage1_only(self):
+        for variant, search in [('stage1', None), ('stage1', 'unknown'), ('stage1', ['v1']),
+                                ('full', 'v1'), ('baseline', 'v1_then_observe')]:
+            with self.subTest(variant=variant, search=search), self.assertRaisesRegex(ValueError, 'stage1_search'):
+                core.save(self.config, dict(self.cfg, variant=variant, stage1_search=search))
+                launcher.configure(self.config)
+
+    def test_search_examples_are_paired_and_frozen(self):
+        for suffix, search in [('v1', 'v1'), ('v1-observe', 'v1_then_observe')]:
+            with self.subTest(search=search):
+                path = core.REPO / f'configs/experiments/image-stage1-{suffix}.example.json'
+                example = core.read(path)
+                self.assertEqual(example, dict(self.cfg, stage1_search=search, tool_mode='function_calling'))
+                core.save(self.config, example)
+                root = self.root / search
+                self.assertEqual(launcher.command('image-check', self.config, None)['stage1_search'], search)
+                prepared = launcher.command('image-prepare', self.config, root)
+                self.assertEqual(prepared['stage1_search'], search)
+                frozen = launcher.verified_snapshot(root)
+                self.assertEqual(core.read(frozen / 'config.json')['stage1_search'], search)
+                self.assertTrue((frozen / 'scripts/stage1_replay.py').is_file())
+                world = Mock(last_prepare={})
+                world.collided.return_value = False
+                world.collision_record.return_value = dict(spawn_collision=False, collision_phase=None)
+                navigate = Mock(side_effect=lambda *a, **kw: dict(status='decision_limit'))
+                modules = {'lightning_vln.core.image_goal.stage1': SimpleNamespace(run_stage1=navigate)}
+                with (patch.object(launcher, 'REPO', frozen), patch.object(adapter, 'AirSimWorld', return_value=world),
+                      patch.dict(sys.modules, modules)):
+                    result = launcher.command('image-run', None, root)
+                self.assertEqual(navigate.call_count, 2)
+                for call in navigate.call_args_list:
+                    self.assertEqual(call.kwargs, dict(search=search))
+                    self.assertEqual(call.args[1].image_goal_tool_mode, 'function_calling')
+                self.assertEqual(result['stage1_search'], search)
+                summary = core.read(root / 'results/episode_0000/summary.json')
+                self.assertEqual(summary['stage1_search'], search)
+                self.assertEqual(result['declared_alignments'], 0)
+                self.assertNotIn('sr', result)
+
     def test_prepare_run_and_exclude_from_instance_metrics(self):
         with patch.object(adapter, 'AirSimWorld') as constructor:
             checked = launcher.command('image-prepare', self.config, self.output)
             constructor.assert_not_called()
         self.assertEqual(checked['metric_protocol'], adapter.STAGE1_PROTOCOL)
+        self.assertEqual(checked['stage1_search'], 'v3')
         for key in ('mapping_backend', 'appearance', 'segmentation'):
             self.assertEqual(checked[key], 'none')
         frozen = launcher.verified_snapshot(self.output)
@@ -82,6 +124,7 @@ class Stage1EntryTests(unittest.TestCase):
         results = self.output / 'results'
         self.assertEqual(result, core.read(results / 'summary.json'))
         self.assertEqual(result['transports'], {'stage1': 'json_schema'})
+        self.assertEqual(result['stage1_search'], 'v3')
         self.assertEqual(result['total_finished'], 2)
         self.assertEqual((result['declared_alignments'], result['collisions']), (1, 1))
         self.assertNotIn('sr', result)

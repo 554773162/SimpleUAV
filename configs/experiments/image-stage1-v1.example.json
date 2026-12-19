@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "benchmark": "uavon-image-goal",
+  "variant": "stage1",
+  "stage1_search": "v1",
+  "scene": "Barnyard_test",
+  "dataset": "./tasks.json",
+  "model": "Qwen3.6-35B-A3B-FP8",
+  "tool_mode": "function_calling",
+  "base_url": "http://127.0.0.1:8000/v1",
+  "airsim_host": "127.0.0.1",
+  "airsim_port": 30100,
+  "vehicle": "Drone_1",
+  "decisions": 40
+}

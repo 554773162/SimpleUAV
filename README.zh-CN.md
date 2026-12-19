@@ -28,6 +28,8 @@ python scripts/experiment.py image-run --output outputs/stage1-001
 
 模型用当前一路相机的 `ALIGN` 结束取景。无需实例标注或建图权重。[离线盲评](docs/stage1.md#blind)分开考查是否拍到、能否确认与最终选择。完整导航协议仍可按下节运行。
 
+[V1 探索对照](configs/experiments/image-stage1-v1.example.json)与 [V1 探索接四阶段观察](configs/experiments/image-stage1-v1-observe.example.json)使用同一探索接口。可直接复制相应示例替代上述配置。原配置继续运行 V3。详见[交接条件](docs/stage1.md#search)和[同帧回放](docs/stage1.md#replay)。
+
 ## 单张参考图导航（实验分支）
 
 本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求启动对应的 AirSim 场景和兼容 Chat Completions 的多图模型服务。示例配置用 `"tool_mode": "function_calling"` 启用原生函数调用。若服务只支持结构化 JSON，准备实验前改为 `"tool_mode": "json_schema"`。两种方式共用动作和停止检查。

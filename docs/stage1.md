@@ -6,6 +6,28 @@
 
 [四阶段策略](../src/lightning_vln/core/image_goal/stage1.py) · [航点生成](../src/lightning_vln/core/image_goal/stage1_marks.py) · [配置](../configs/experiments/image-stage1.example.json) · [复现](#run) · [盲评](#blind)
 
+<a id="search"></a>
+
+## 起步探索对照
+
+同一 `variant=stage1` 提供三种 `stage1_search` 设置。默认值 `v3` 保留旧配置的行为。三个设置都忽略目标标注，不加载实例建图权重。对照实验请统一任务清单、出生位、模型、请求协议和轮次预算，为每组准备独立输出目录。
+
+| 设置 | 局部探索如何选择 | 何时确认 |
+|---|---|---|
+| [v3](../configs/experiments/image-stage1.example.json) | 同一请求在 MOVE、SCAN 和 KEEP 中单选 | 仅在 review 中确认 |
+| [v1](../configs/experiments/image-stage1-v1.example.json) | 复用 [007ae17 的探索提示和动作](https://github.com/554773162/SimpleUAV/blob/007ae17653cdf015ac6f51f671f060bee4d488ec/src/lightning_vln/core/image_goal/tools.py#L9-L14)，每次移动同时报告最相似相机、共视判断、是否更新历史照片、航点和理由 | 可以直接确认当前相机，首次共视后的六步调整预算耗尽则记录 `viewpoint_fallback`，不计为对齐 |
+| [v1_then_observe](../configs/experiments/image-stage1-v1-observe.example.json) | 与 v1 使用同一个探索请求，单独决定是否保留画面进入全局观察 | 必须经过 global、orbit 和 review，探索中的 align 只能提名局部实拍 |
+
+**探索与交接。** 两个新增配置使用 `function_calling`，与 V1 归档相同。比较 V3 时也将其配置中的 `tool_mode` 设为同一值。先使用 [V1 请求](../src/lightning_vln/core/image_goal/v1_request.py)比较原始参考图与四路 Mark 图。保留最近四轮探索动作、理由和执行状态，按原版最多保留八个受阻方向，并沿用位置和方向的局部过滤。首次共视前没有历史共视图。V1 的相似相机与选中航点可以不同。
+
+[交接策略](../src/lightning_vln/core/image_goal/stage1_search.py)只在 `v1_then_observe` 生效。
+
+1. 当 V1 报告共视时，直接保留其选中的相机原图。尚未共视时，另发一次只含参考图与四路无标记实拍的请求。模型看不到前一次的理由、拟选航点或共视回答，可选 `CONTINUE` 或 `KEEP(camera)`。
+2. 选择继续时执行原提议。没有可见航点时重新检查当前可用的移动或转向选项。保留照片时取消原提议，同一帧进入全局观察。每轮最多执行一次飞行动作。未执行的提议不写入动作历史。
+3. 后续观察阶段不接收 V1 的理由。若退回 local，当轮沿用四阶段的重选保护，先移动或转向，下一轮用新的观测重新开始 V1 探索。
+
+**比较边界。** 仅复原 V1 的起步探索。旧版共视后启动建图并最终进入实例导航，这里的三种模式一直关闭建图，`mapping` 维持 false。交接会增加请求和悬停时间，模型仍可能持续选择继续探索。请分别报告决策轮次、模型请求、实际航程和盲评结果。单条轨迹不能确定哪项接口改动导致航线变化。
+
 ## 1. 为什么独立实现
 
 现有 `viewpoint_only` 在取景结束后接回 SimpleUAV 的实例导航。现有整图分支还要求模型先写出多个参照、名称和对应区域，并根据共视报告开放一部分航点。这些环节会同时影响观察的组织和后续任务。新入口直接从当前实拍进入四阶段策略，保留原有 11 组实验以便独立回归。
@@ -19,7 +41,7 @@
 
 ## 2. 一次决策如何发生
 
-每轮开始先制动并获取四路同步观测。策略通过相同的模型接口选择本轮开放的一个选项。保留照片时可继续用这次观测进入下一阶段。执行移动或转向后必须重新采集，确认则结束。每轮最多执行一个外部动作。
+下文第 2、3 节说明原版 v3。混合配置在交接之后沿用相同的全局、绕式和综合判断流程。每轮开始先制动并获取四路同步观测。策略通过相同的模型接口选择本轮开放的一个选项。保留照片时可继续用这次观测进入下一阶段。执行移动或转向后必须重新采集，确认则结束。每轮最多执行一个外部动作。
 
 | 阶段 | 需要模型判断什么 | 能做什么 | 进入下一阶段的证据 |
 |---|---|---|---|
@@ -68,7 +90,7 @@
 
 ## 4. 检查、冻结与运行
 
-使用 Python 3.12。在仓库根目录执行。当前版本提示协议是 `stage1_visual_observation_v1`，结果协议是 `uavon_stage1_viewpoint_v1`。源码清单已提交。若自行修改源码，先在开发仓库运行 `python scripts/experiment.py refresh-source`，再准备新目录。
+使用 Python 3.12。在仓库根目录执行。默认 v3 提示协议是 `stage1_visual_observation_v1`，结果协议是 `uavon_stage1_viewpoint_v1`。源码清单已提交。若自行修改源码，先在开发仓库运行 `python scripts/experiment.py refresh-source`，再准备新目录。
 
 ```bash
 python -m pip install -r requirements/image-goal.txt
@@ -132,7 +154,7 @@ python scripts/experiment.py image-prepare --config "$cfg" --output "$out"
 python scripts/experiment.py image-run --output "$out"
 ```
 
-示例配置给 40 个决策轮。每轮最多 4 次高层选择，格式校验出错时底层传输还可重试一次。决策轮数、调用次数和飞行距离应分别报告。该版本没设置强制转头次数、对齐倒计时或自动接受历史图的规则。长时间无进展仍可能耗尽预算。
+示例配置给 40 个决策轮。原版 v3 每轮最多 4 次高层选择。混合配置会额外发出交接判断请求。格式校验出错时底层传输还可重试一次。决策轮数、调用次数和飞行距离应分别报告。长时间无进展仍可能耗尽预算。
 
 ### 读取与追溯
 
@@ -141,6 +163,40 @@ python scripts/experiment.py image-run --output "$out"
 - `results/episode_0000/summary.json` 给出结束原因、决策轮数、阶段、代表图来源、最终相机和轮次。每个 `stage1.jsonl` 事件记录观察阶段、照片来源、实际开放的选项、可见 Mark 和模型选择。`stage1_requests` 统计高层选择请求，含格式修复的实际响应见 `model.jsonl`。
 - `reference.jpg` 和 `observations.zip` 保存参考 JPEG 及每个决策轮的四路无标记实拍、深度和相机参数。每轮的平移、转向、制动和深度保护见 `decisions.jsonl`、`motion.jsonl`、`trajectory.jsonl`。飞行控制周期的深度采样不作为模型的可选实拍。
 - 本协议不会输出实例地图、绑定记录、目标距离或 SR/SPL。原有 `image-suite`、`image-compare`、`image-review` 继续服务于实例导航协议。
+
+- 新的探索记录中，`v1_actions` 表示 V1 声明的动作，`v1_response` 保存原响应，`choice` 记录提议。混合模式用 `NOMINATE` 记录局部对齐提名，`direct_handoff` 记录共视交接相机。独立判断的 `phase` 为 `handoff`。统计执行动作时使用 `decisions.jsonl`。只把 `ALIGN` 计入盲评确认机会。
+
+<a id="replay"></a>
+
+### 第 7、8 轮同帧对照
+
+[回放脚本](../scripts/stage1_replay.py)复用已存档的四路 RGB-D、相机位姿和当轮可见航点。按每轮重画一次 Mark，核对编号和顺序，在相同五张图上比较请求。仅使用该轮之前的执行历史。每轮独立重放，不会把某个条件的回答传给下一轮，不连接飞行器。
+
+使用新 V1 对照生成的回合时，默认读取其中的 `reference.jpg`。旧 V1 的 `tools.jsonl` 归档如没有该文件，另加 `--reference "$inputs/reference/000000_rgb.png"`。必须保留 `observations.zip` 或展开的 `observations/`。只有文本日志时无法恢复画面。默认检查第 7、8 轮，要求当时仍在初始探索，可用 `--steps` 选择其他轮次。
+
+```bash
+episode="$out/results/episode_0000"
+python scripts/stage1_replay.py --episode "$episode" --output outputs/replay-check
+```
+
+该命令只生成 `requests.json`，包括图片摘要、Mark、请求摘要和跳过原因。实际请求模型需指定服务地址、模型和单独的新目录。
+
+```bash
+python scripts/stage1_replay.py --episode "$episode" --output outputs/replay-model \
+  --steps 7 8 --run --base-url http://127.0.0.1:8000/v1 \
+  --model Qwen3.6-35B-A3B-FP8 --tool-mode function_calling
+```
+
+| 条件 | 相对于 V1 的改动 |
+|---|---|
+| `v1` | 保留原有比较、理由和动作 |
+| `no_view` | 取消单独报告最相似相机的要求 |
+| `no_history_reason` | 不回传此前理由，当前仍输出理由 |
+| `no_reason` | 不回传此前理由，也不输出本轮理由 |
+| `expanded_actions` | 在原接口中增加原地转向与保留实拍 |
+| `v3` | 使用原版 V3 的局部提示、动作历史和单选接口 |
+
+标记相同仅保证比较的是相同选项，不保证飞到任一位置后能改善取景。比较 `results.jsonl` 的选择时，先检查输入摘要。不同接口的移动名称按 `explore` 与 `move` 对应转换。原始历史缺少理由时，脚本跳过依赖历史理由的条件。若要研究某个航点的实际效果，仍需在仿真中执行并重新观察。
 
 <a id="blind"></a>
 

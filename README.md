@@ -28,6 +28,8 @@ python scripts/experiment.py image-run --output outputs/stage1-001
 
 This experiment ends at a live-camera `ALIGN`. It needs no target annotation or mapping weights. The [blind review](docs/stage1.md#blind) measures view acquisition and selection separately. The full navigation protocol remains available below.
 
+Use the [V1 search control](configs/experiments/image-stage1-v1.example.json) or [V1 search with four-phase observation](configs/experiments/image-stage1-v1-observe.example.json) in place of the example above to compare the same initial search policy. Existing configurations retain V3. See the [handoff protocol](docs/stage1.md#search) and [same-frame replay](docs/stage1.md#replay).
+
 ## Single-photo instance navigation (experimental)
 
 This branch adds an [image-only navigation workflow](docs/image-goal.md). From the repository root, install the Python 3.12 dependencies with `python -m pip install -r requirements/image-goal.txt`. Copy the [example configuration](configs/experiments/image-goal.example.json) to `configs/experiments/image-goal.local.json`. Supply a task list or replace `dataset` with `goal_image` for a single photo. Before the last command, start the matching AirSim scene and a multimodal service with an OpenAI-compatible Chat Completions endpoint. The example uses `"tool_mode": "function_calling"` for native function calls. For a server with structured JSON output only, set `"tool_mode": "json_schema"` before preparing the experiment. Both modes expose the same actions and enforce the same stop checks.
