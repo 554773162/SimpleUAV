@@ -1,0 +1,35 @@
+{
+  "mode": "v1",
+  "status": "aligned",
+  "rounds": 27,
+  "calls": 30,
+  "stages": {
+    "local": 27
+  },
+  "moves": {
+    "explore": 23,
+    "null": 3,
+    "align": 1
+  },
+  "outcomes": {
+    "unobserved_or_near_obstacle": 23,
+    "invalid_decision_or_depth": 3,
+    "aligned": 1
+  },
+  "min_trace": 16.356786351602494,
+  "closest_step": 13,
+  "start": 56.47940850411628,
+  "end": 20.870271082570685,
+  "path": 94.66547190104977,
+  "reference_hash": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+  "valid_payloads": 30,
+  "collision": false,
+  "aligned": {
+    "iteration": 26,
+    "camera": "front"
+  },
+  "transport_s": 524.487,
+  "tokens": 59220,
+  "reps": {},
+  "blocked_zero": 4
+}

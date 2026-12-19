@@ -1,0 +1,37 @@
+{
+  "mode": "v1_then_observe",
+  "status": "decision_limit",
+  "rounds": 40,
+  "calls": 42,
+  "stages": {
+    "local": 1,
+    "handoff": 1,
+    "global": 40
+  },
+  "moves": {
+    "explore": 18,
+    "ascent": 19,
+    "backtrack": 3
+  },
+  "outcomes": {
+    "unobserved_or_near_obstacle": 40
+  },
+  "min_trace": 13.896035932568582,
+  "closest_step": 32,
+  "start": 56.47968591453454,
+  "end": 19.786444362909386,
+  "path": 131.25254432459698,
+  "reference_hash": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+  "valid_payloads": 42,
+  "collision": false,
+  "aligned": null,
+  "transport_s": 206.717,
+  "tokens": 133554,
+  "reps": {
+    "local": {
+      "iteration": 0,
+      "camera": "left"
+    }
+  },
+  "blocked_zero": 0
+}

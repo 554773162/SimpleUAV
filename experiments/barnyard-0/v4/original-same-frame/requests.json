@@ -1,0 +1,837 @@
+{
+  "dry_run": false,
+  "tool_mode": "json_schema",
+  "model": "Qwen3.6-35B-A3B-FP8",
+  "planned": 12,
+  "skipped": 0,
+  "requests": [
+    {
+      "iteration": 7,
+      "case": "v1",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "0b4b22f097599a2229819e20739c655e2f5f696ff349f8d98a6b68838fe6f535",
+        "当前相机 left": "022bfb83e0f7da41318274b55ca5612fee7ec6a6d2e0edee8832fdcdcca2e625",
+        "当前相机 right": "6abe51080cee42745dc080ac0945c956192fddec422640a2b48ab777f4e66b34",
+        "当前相机 down": "c89779dd38ee7052143e4e22b387e2f2e5c878b6d595b97eb124b54f59cc5089"
+      },
+      "marks": [
+        "W71",
+        "W72",
+        "W73",
+        "W74",
+        "W75",
+        "W76"
+      ],
+      "version": "image_goal_marks_v4",
+      "input": {
+        "step": 7,
+        "recent": [
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中W32位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W32探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。",
+            "status": "unobserved_or_near_obstacle"
+          }
+        ],
+        "last_status": "unobserved_or_near_obstacle",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ],
+          "match_view": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ]
+        }
+      },
+      "request_sha256": "f799444c1aec90648c34bbc6eb8f4b9d465f3ee72ec1637f5d641c492dcefdbc"
+    },
+    {
+      "iteration": 7,
+      "case": "no_view",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "0b4b22f097599a2229819e20739c655e2f5f696ff349f8d98a6b68838fe6f535",
+        "当前相机 left": "022bfb83e0f7da41318274b55ca5612fee7ec6a6d2e0edee8832fdcdcca2e625",
+        "当前相机 right": "6abe51080cee42745dc080ac0945c956192fddec422640a2b48ab777f4e66b34",
+        "当前相机 down": "c89779dd38ee7052143e4e22b387e2f2e5c878b6d595b97eb124b54f59cc5089"
+      },
+      "marks": [
+        "W71",
+        "W72",
+        "W73",
+        "W74",
+        "W75",
+        "W76"
+      ],
+      "version": "image_goal_marks_v4_no_view",
+      "input": {
+        "step": 7,
+        "recent": [
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中W32位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W32探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。",
+            "status": "unobserved_or_near_obstacle"
+          }
+        ],
+        "last_status": "unobserved_or_near_obstacle",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ],
+          "match_view": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ]
+        }
+      },
+      "request_sha256": "336f4496bb75c09843b56ffbea5f864ea9ff6ed2be526dab27469d81c0925a35"
+    },
+    {
+      "iteration": 7,
+      "case": "no_reason",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "0b4b22f097599a2229819e20739c655e2f5f696ff349f8d98a6b68838fe6f535",
+        "当前相机 left": "022bfb83e0f7da41318274b55ca5612fee7ec6a6d2e0edee8832fdcdcca2e625",
+        "当前相机 right": "6abe51080cee42745dc080ac0945c956192fddec422640a2b48ab777f4e66b34",
+        "当前相机 down": "c89779dd38ee7052143e4e22b387e2f2e5c878b6d595b97eb124b54f59cc5089"
+      },
+      "marks": [
+        "W71",
+        "W72",
+        "W73",
+        "W74",
+        "W75",
+        "W76"
+      ],
+      "version": "image_goal_marks_v4_no_reason",
+      "input": {
+        "step": 7,
+        "recent": [
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "unobserved_or_near_obstacle"
+          }
+        ],
+        "last_status": "unobserved_or_near_obstacle",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ],
+          "match_view": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ]
+        }
+      },
+      "request_sha256": "26a8339fbe275b7212ff85273c4160509009c36ff60b1011386741e664a5cd6f"
+    },
+    {
+      "iteration": 7,
+      "case": "no_history_reason",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "0b4b22f097599a2229819e20739c655e2f5f696ff349f8d98a6b68838fe6f535",
+        "当前相机 left": "022bfb83e0f7da41318274b55ca5612fee7ec6a6d2e0edee8832fdcdcca2e625",
+        "当前相机 right": "6abe51080cee42745dc080ac0945c956192fddec422640a2b48ab777f4e66b34",
+        "当前相机 down": "c89779dd38ee7052143e4e22b387e2f2e5c878b6d595b97eb124b54f59cc5089"
+      },
+      "marks": [
+        "W71",
+        "W72",
+        "W73",
+        "W74",
+        "W75",
+        "W76"
+      ],
+      "version": "image_goal_marks_v4_no_history_reason",
+      "input": {
+        "step": 7,
+        "recent": [
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "unobserved_or_near_obstacle"
+          }
+        ],
+        "last_status": "unobserved_or_near_obstacle",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ],
+          "match_view": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ]
+        }
+      },
+      "request_sha256": "1723b085c5916348baa8dc327d40a956f2b2b358a439d9f0cb5cec5e54ce0863"
+    },
+    {
+      "iteration": 7,
+      "case": "expanded_actions",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "0b4b22f097599a2229819e20739c655e2f5f696ff349f8d98a6b68838fe6f535",
+        "当前相机 left": "022bfb83e0f7da41318274b55ca5612fee7ec6a6d2e0edee8832fdcdcca2e625",
+        "当前相机 right": "6abe51080cee42745dc080ac0945c956192fddec422640a2b48ab777f4e66b34",
+        "当前相机 down": "c89779dd38ee7052143e4e22b387e2f2e5c878b6d595b97eb124b54f59cc5089"
+      },
+      "marks": [
+        "W71",
+        "W72",
+        "W73",
+        "W74",
+        "W75",
+        "W76"
+      ],
+      "version": "image_goal_marks_v4_expanded_actions",
+      "input": {
+        "step": 7,
+        "recent": [
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中W32位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W32探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。",
+            "status": "unobserved_or_near_obstacle"
+          }
+        ],
+        "last_status": "unobserved_or_near_obstacle",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ],
+          "match_view": [
+            "W71",
+            "W72",
+            "W73",
+            "W74",
+            "W75",
+            "W76"
+          ]
+        }
+      },
+      "request_sha256": "cd8ed8df08b934e4484b8124dad5dd45ee6b8553743630d7abb7afa148b6885a"
+    },
+    {
+      "iteration": 7,
+      "case": "v3",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "0b4b22f097599a2229819e20739c655e2f5f696ff349f8d98a6b68838fe6f535",
+        "当前相机 left": "022bfb83e0f7da41318274b55ca5612fee7ec6a6d2e0edee8832fdcdcca2e625",
+        "当前相机 right": "6abe51080cee42745dc080ac0945c956192fddec422640a2b48ab777f4e66b34",
+        "当前相机 down": "c89779dd38ee7052143e4e22b387e2f2e5c878b6d595b97eb124b54f59cc5089"
+      },
+      "marks": [
+        "W71",
+        "W72",
+        "W73",
+        "W74",
+        "W75",
+        "W76"
+      ],
+      "version": "stage1_visual_observation_v1",
+      "input": {
+        "phase": "local",
+        "recent": [
+          {
+            "action": "move",
+            "direction": null,
+            "status": "reached",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "reached",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "reached",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          }
+        ],
+        "options": [
+          "MOVE(W71)",
+          "MOVE(W72)",
+          "MOVE(W73)",
+          "MOVE(W74)",
+          "MOVE(W75)",
+          "MOVE(W76)",
+          "SCAN(left)",
+          "SCAN(right)",
+          "SCAN(back)",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)"
+        ],
+        "mark_types": {
+          "W71": "explore",
+          "W72": "explore",
+          "W73": "explore",
+          "W74": "explore",
+          "W75": "explore",
+          "W76": "explore"
+        }
+      },
+      "request_sha256": "295c3d5d72be28b514ba8e9a50cb8eff7b3fbb28c24315f7c1c980b1dc90e56f"
+    },
+    {
+      "iteration": 8,
+      "case": "v1",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "297167ef5b64b7dff4970be3f1cd03a6ae01d37a85fbb2624c79025371b9afba",
+        "当前相机 left": "7b4fe7e5a39bf588a371fa3e036881b60ecf508f231e631ebdaa692c876e3c61",
+        "当前相机 right": "e143f4ef5db29a2186ee3db3025f98846e53c8c4489baaef3717c8cbc2980171",
+        "当前相机 down": "f3f590fbd240cee3d23a2f1a5624056e73aa17a91b06fe2345b3fbb66b1e90ba"
+      },
+      "marks": [
+        "W77",
+        "W78",
+        "W79",
+        "W80",
+        "W81",
+        "W82",
+        "W83"
+      ],
+      "version": "image_goal_marks_v4",
+      "input": {
+        "step": 8,
+        "recent": [
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。",
+            "status": "unobserved_or_near_obstacle"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W71位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W71探索。",
+            "status": "reached"
+          }
+        ],
+        "last_status": "reached",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ],
+          "match_view": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ]
+        }
+      },
+      "request_sha256": "9bcfcc8a261c17551e2c940f60f6712f0c3b41dbfb0b74ae1c106537cd1955f2"
+    },
+    {
+      "iteration": 8,
+      "case": "no_view",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "297167ef5b64b7dff4970be3f1cd03a6ae01d37a85fbb2624c79025371b9afba",
+        "当前相机 left": "7b4fe7e5a39bf588a371fa3e036881b60ecf508f231e631ebdaa692c876e3c61",
+        "当前相机 right": "e143f4ef5db29a2186ee3db3025f98846e53c8c4489baaef3717c8cbc2980171",
+        "当前相机 down": "f3f590fbd240cee3d23a2f1a5624056e73aa17a91b06fe2345b3fbb66b1e90ba"
+      },
+      "marks": [
+        "W77",
+        "W78",
+        "W79",
+        "W80",
+        "W81",
+        "W82",
+        "W83"
+      ],
+      "version": "image_goal_marks_v4_no_view",
+      "input": {
+        "step": 8,
+        "recent": [
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。",
+            "status": "unobserved_or_near_obstacle"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W71位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W71探索。",
+            "status": "reached"
+          }
+        ],
+        "last_status": "reached",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ],
+          "match_view": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ]
+        }
+      },
+      "request_sha256": "0263a5a4f944e659e995ebabd0dcd27d5237332da89ee36a1db307c7908069d5"
+    },
+    {
+      "iteration": 8,
+      "case": "no_reason",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "297167ef5b64b7dff4970be3f1cd03a6ae01d37a85fbb2624c79025371b9afba",
+        "当前相机 left": "7b4fe7e5a39bf588a371fa3e036881b60ecf508f231e631ebdaa692c876e3c61",
+        "当前相机 right": "e143f4ef5db29a2186ee3db3025f98846e53c8c4489baaef3717c8cbc2980171",
+        "当前相机 down": "f3f590fbd240cee3d23a2f1a5624056e73aa17a91b06fe2345b3fbb66b1e90ba"
+      },
+      "marks": [
+        "W77",
+        "W78",
+        "W79",
+        "W80",
+        "W81",
+        "W82",
+        "W83"
+      ],
+      "version": "image_goal_marks_v4_no_reason",
+      "input": {
+        "step": 8,
+        "recent": [
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "unobserved_or_near_obstacle"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          }
+        ],
+        "last_status": "reached",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ],
+          "match_view": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ]
+        }
+      },
+      "request_sha256": "f63de3a099d05e436a89019b395cb9e41837403f61751a581cf7fc06e47cfd9e"
+    },
+    {
+      "iteration": 8,
+      "case": "no_history_reason",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "297167ef5b64b7dff4970be3f1cd03a6ae01d37a85fbb2624c79025371b9afba",
+        "当前相机 left": "7b4fe7e5a39bf588a371fa3e036881b60ecf508f231e631ebdaa692c876e3c61",
+        "当前相机 right": "e143f4ef5db29a2186ee3db3025f98846e53c8c4489baaef3717c8cbc2980171",
+        "当前相机 down": "f3f590fbd240cee3d23a2f1a5624056e73aa17a91b06fe2345b3fbb66b1e90ba"
+      },
+      "marks": [
+        "W77",
+        "W78",
+        "W79",
+        "W80",
+        "W81",
+        "W82",
+        "W83"
+      ],
+      "version": "image_goal_marks_v4_no_history_reason",
+      "input": {
+        "step": 8,
+        "recent": [
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "status": "unobserved_or_near_obstacle"
+          },
+          {
+            "action": "explore",
+            "status": "reached"
+          }
+        ],
+        "last_status": "reached",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ],
+          "match_view": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ]
+        }
+      },
+      "request_sha256": "1b990871664a0290dd3364076add9b821a1603d45ab464a848da6e7214541c9f"
+    },
+    {
+      "iteration": 8,
+      "case": "expanded_actions",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "297167ef5b64b7dff4970be3f1cd03a6ae01d37a85fbb2624c79025371b9afba",
+        "当前相机 left": "7b4fe7e5a39bf588a371fa3e036881b60ecf508f231e631ebdaa692c876e3c61",
+        "当前相机 right": "e143f4ef5db29a2186ee3db3025f98846e53c8c4489baaef3717c8cbc2980171",
+        "当前相机 down": "f3f590fbd240cee3d23a2f1a5624056e73aa17a91b06fe2345b3fbb66b1e90ba"
+      },
+      "marks": [
+        "W77",
+        "W78",
+        "W79",
+        "W80",
+        "W81",
+        "W82",
+        "W83"
+      ],
+      "version": "image_goal_marks_v4_expanded_actions",
+      "input": {
+        "step": 8,
+        "recent": [
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W41位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W41探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W52位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W52探索。",
+            "status": "reached"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W62位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W62探索。",
+            "status": "unobserved_or_near_obstacle"
+          },
+          {
+            "action": "explore",
+            "reason": "参考图显示一座带有白色顶棚的旧谷仓。当前front视图中的W71位置可见一座谷仓，其形态和颜色与参考图最为接近，故前往W71探索。",
+            "status": "reached"
+          }
+        ],
+        "last_status": "reached",
+        "last_error": null,
+        "mapping": false,
+        "match_steps": 0,
+        "marks": {
+          "explore": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ],
+          "match_view": [
+            "W77",
+            "W78",
+            "W79",
+            "W80",
+            "W81",
+            "W82",
+            "W83"
+          ]
+        }
+      },
+      "request_sha256": "a899c4c1f53f52a728ce1767d8a62c284ec7b3f5f0af150ae699b317b5e2b837"
+    },
+    {
+      "iteration": 8,
+      "case": "v3",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "当前相机 front": "297167ef5b64b7dff4970be3f1cd03a6ae01d37a85fbb2624c79025371b9afba",
+        "当前相机 left": "7b4fe7e5a39bf588a371fa3e036881b60ecf508f231e631ebdaa692c876e3c61",
+        "当前相机 right": "e143f4ef5db29a2186ee3db3025f98846e53c8c4489baaef3717c8cbc2980171",
+        "当前相机 down": "f3f590fbd240cee3d23a2f1a5624056e73aa17a91b06fe2345b3fbb66b1e90ba"
+      },
+      "marks": [
+        "W77",
+        "W78",
+        "W79",
+        "W80",
+        "W81",
+        "W82",
+        "W83"
+      ],
+      "version": "stage1_visual_observation_v1",
+      "input": {
+        "phase": "local",
+        "recent": [
+          {
+            "action": "move",
+            "direction": null,
+            "status": "reached",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "reached",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "reached",
+            "translation_commanded": true
+          }
+        ],
+        "options": [
+          "MOVE(W77)",
+          "MOVE(W78)",
+          "MOVE(W79)",
+          "MOVE(W80)",
+          "MOVE(W81)",
+          "MOVE(W82)",
+          "MOVE(W83)",
+          "SCAN(left)",
+          "SCAN(right)",
+          "SCAN(back)",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)"
+        ],
+        "mark_types": {
+          "W77": "explore",
+          "W78": "explore",
+          "W79": "explore",
+          "W80": "explore",
+          "W81": "explore",
+          "W82": "explore",
+          "W83": "explore"
+        }
+      },
+      "request_sha256": "a057711047d62e94b134ea8edf4ec89b7ea5b09fa21cf01e75aac75da036f840"
+    }
+  ]
+}
