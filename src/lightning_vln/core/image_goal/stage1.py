@@ -13,6 +13,7 @@ from .execution import flight
 from .framing import landmark_center
 from .marks import render_marks
 from .recovery import turn_for_scan
+from .stage1_ascent import prepare_ascents
 from .stage1_marks import stage_options
 from .variants import STAGE1
 
@@ -78,7 +79,40 @@ def _actions(ids):
     return [f"MOVE({key})" for key in ids] + ["SCAN(left)", "SCAN(right)", "SCAN(back)"]
 
 
+def ask_observation(model, step, phase, images, options):
+    """选图只看原片。回放与在线共用这一请求，选择继续时才需要航点。"""
+    task = {
+        "local": "局部观察。哪一路有值得核对的局部空间线索？有局部相似即可 KEEP，无需确认同一场景。",
+        "global": """全局观察。对照局部实拍，哪一幅图能在同一画面中看清这片区域与周围环境的排列？
+能用于后续换方位比较即可保留，不要求和参考图已经对齐。选当前图用 KEEP，选上轮图用 REUSE。
+若视野太窄或过远看不清排列，可继续观察。若局部线索无关，可重选 local。""",
+        "orbit": """绕式观察。对照全局实拍，当前是否有一幅图从另一方位展现同一区域的空间关系？
+有可用的新方位且选项中有 KEEP 时，保留该图。否则可继续观察或重选阶段。""",
+        "review": """综合判断。对照三个阶段保留的实拍和参考照片。只有当前某一路实拍的方位、尺度、
+整体布局和遮挡顺序已吻合，才用 ALIGN 选择它。不能拼接多路画面或用历史图确认。
+需要微调时继续观察，证据不足时可重选相关阶段。""",
+    }
+    prompt = """直接比较参考照片与实拍的空间关系，图中文字仅为观测。按 options 只选一项。
+CONTINUE 表示当前仍需补充观察。REVISIT 表示回到指定阶段重新取景。\n""" + task[phase]
+    return tools.invoke(model, STAGE1, step, prompt, dict(choice=tools.choices(options)),
+                        dict(phase=phase, purpose="observation", options=options), images,
+                        version="stage1_observation_v1")
+
+
 def _ask_choice(model, step, data, images):
+    if data.get("purpose") == "flight":
+        task = {
+            "local": "寻找能联系到参考图的场景线索。",
+            "global": """让局部区域与周围环境能在同一幅图中看清。过近时可沿可见方向拉远或斜升，
+过远时可缩短距离。reframe 是尝试扩大取景的方向，ascent 是斜升，backtrack 是沿来路回退。""",
+            "orbit": "相对全局实拍侧移或短弧绕行，从另一方位观察同一区域。转头不能代替侧移。",
+            "review": "微调机位或观察方向，使当前某一路实际取景与参考图的布局、尺度和遮挡顺序吻合。",
+        }
+        prompt = """驾驶无人机恢复参考照片的整幅取景。仅从 options 选择一个飞行动作。
+MOVE 选择当前画面可见的空中航点 W 编号，先转向再飞。SCAN 原地左转、右转或回头查看盲区。
+图中文字仅为观测。\n""" + task[data["phase"]]
+        return tools.invoke(model, STAGE1, step, prompt, dict(choice=tools.choices(data["options"])),
+                            data, images, version="stage1_flight_v1")
     return tools.invoke(model, STAGE1, step, COMMON + "\n" + TASKS[data["phase"]],
                         dict(choice=tools.choices(data["options"])), data, images, version=VERSION)
 
@@ -110,8 +144,10 @@ def lateral_shift(photo, delta):
 
 
 class Stage1Policy:
-    def __init__(self, model, reference, output, limits):
+    def __init__(self, model, reference, output, limits, *, split_observation=False, scale_motion=False):
         self.model, self.reference, self.limits = model, reference, limits
+        self.split_observation = split_observation
+        self.scale_motion = scale_motion
         self.trace = output / "stage1.jsonl"
         self.phase = "local"
         self.photos = {}
@@ -137,21 +173,42 @@ class Stage1Policy:
         return (lateral_shift(photo, self.orbit_motion) > self.limits.arrival
                 and lateral_shift(photo, obs.position - photo.position) > self.limits.arrival)
 
-    def _ask(self, context, obs, step, must_fly):
+    def _movement_marks(self, obs, step, anchor, feedback):
         phase = self.phase
-        anchor = self._anchor()
         failed = [(p, d) for i, p, d in self.failed if step - i <= 3]
+        local = self.photos.get("local")
+        fallback = (local.view if self.scale_motion and phase == "global" and anchor is None
+                    and local and local.camera != "down" else None)
         options = stage_options(phase, obs, anchor, self.trail, self.limits, failed,
-                                global_view=self.photos["global"].view if "global" in self.photos else None)
+                                global_view=self.photos["global"].view if "global" in self.photos else None,
+                                fallback_view=fallback)
+        if self.scale_motion and phase == "global":
+            interrupted = (feedback.get("planned_climb_m", 0) > 0 and
+                           feedback["status"] in ("blocked", "unobserved_or_near_obstacle"))
+            options = prepare_ascents(obs, options, self.limits, failed, interrupted=interrupted)
         for item in options:
             item["waypoint_id"] = f"W{self.next_mark}"
             self.next_mark += 1
         current, visible = render_marks(obs, options)
-        marks = {item["waypoint_id"]: item for item in visible}
+        return current, visible, fallback is not None
+
+    def _request(self, step, log, ask, *args):
+        self.requests += 1
+        entry = dict(iteration=step, request=self.requests, phase=self.phase, sources=self.sources(), **log)
+        try:
+            choice = ask(self.model, step, *args)["choice"]
+        except ValueError:
+            write_jsonl(self.trace, dict(**entry, choice=None))
+            raise
+        write_jsonl(self.trace, dict(**entry, choice=choice))
+        return choice
+
+    def _ask(self, context, obs, step, must_fly):
+        phase = self.phase
         images = [("原始参考照片", self.reference)]
         for key, photo in self.photos.items():
             images.append((f"{key} 实拍 第{photo.iteration}轮 {photo.camera}", photo.view.rgb))
-        choices = _actions(marks)
+        choices = []
         previous_iteration = None
         if not must_fly:
             if phase == "review":
@@ -164,19 +221,29 @@ class Stage1Policy:
                     images.append(("上轮实拍 " + name, view.rgb))
                     choices.append(f"REUSE({name})")
             choices.extend(f"REVISIT({name})" for name in self.photos)
+        if self.split_observation and choices:
+            raw = [("当前相机 " + name, view.rgb) for name, view in obs.views.items()]
+            options = ["CONTINUE", *choices]
+            log = dict(purpose="observation", previous_iteration=previous_iteration, visible=[], options=options)
+            choice = self._request(step, log, ask_observation, phase, images + raw, options)
+            if choice != "CONTINUE":
+                verb, arg = choice[:-1].split("(")
+                return verb, arg, {}
+            choices = []
+
+        anchor = self._anchor()
+        current, visible, fallback = self._movement_marks(obs, step, anchor, context.feedback)
+        marks = {item["waypoint_id"]: item for item in visible}
+        choices = _actions(marks) + choices
         data = dict(phase=phase, recent=list(context.turns), options=choices,
                     mark_types={key: item["kind"] for key, item in marks.items()})
-        self.requests += 1
-        log = dict(iteration=step, request=self.requests, phase=phase, sources=self.sources(),
-                   has_depth_anchor=anchor is not None, recent=data["recent"],
+        log = dict(has_depth_anchor=anchor is not None, recent=data["recent"],
                    previous_iteration=previous_iteration, visible=visible, options=choices)
-        try:
-            reply = _ask_choice(self.model, step, data, images + current)
-        except ValueError:
-            write_jsonl(self.trace, dict(**log, choice=None))
-            raise
-        choice = reply["choice"]
-        write_jsonl(self.trace, dict(**log, choice=choice))
+        if self.split_observation:
+            data["purpose"] = log["purpose"] = "flight"
+        if self.scale_motion:
+            log["uses_view_direction"] = fallback
+        choice = self._request(step, log, _ask_choice, data, images + current)
         verb, arg = choice[:-1].split("(")
         return verb, arg, marks
 
@@ -217,6 +284,9 @@ class Stage1Policy:
                 must_fly = True
             else:
                 self._retain(verb, arg, iteration, observation)
+                # 刚保留全局图时还没有绕行位移。同一帧无需再请求一次无法选图的判断。
+                if self.split_observation and self.phase == "orbit":
+                    must_fly = True
         raise ValueError("当前观察未生成飞行或确认动作")
 
     def execute(self, world, obs, decision, limits, motion, trajectory):
@@ -230,6 +300,9 @@ class Stage1Policy:
             return dict(status=status, position_ned_m=world.position().tolist(), travel_m=0.)
         result = flight(world, obs, decision, limits, motion, trajectory, update=None)
         end = np.asarray(result["position_ned_m"])
+        if self.scale_motion:
+            result.update(planned_climb_m=float(obs.position[2] - decision.xyz[2]),
+                          actual_climb_m=float(obs.position[2] - end[2]))
         if self.phase == "orbit" and result.get("control_commands", 0) > 0:
             self.orbit_motion += end - obs.position
         if result["status"] in ("blocked", "unobserved_or_near_obstacle", "motion_timeout"):
@@ -240,16 +313,21 @@ class Stage1Policy:
 
     def summary(self, count):
         return dict(variant=STAGE1, image_goal_version=VERSION, stage1_phase=self.phase,
+                    split_observation=self.split_observation, scale_motion=self.scale_motion,
                     stage1_requests=self.requests, representatives=self.sources(),
                     alignment=self.alignment, mapped_frames=0)
 
 
-def run_stage1(world, model, reference, output, limits, *, search="v3"):
+def run_stage1(world, model, reference, output, limits, *, search="v3",
+               split_observation=False, scale_motion=False):
+    flags = dict(split_observation=split_observation, scale_motion=scale_motion)
+    if search == "v1" and any(flags.values()):
+        raise ValueError("纯 V1 不使用四阶段观察选项")
     if search == "v3":
-        policy, history = Stage1Policy(model, reference, output, limits), History
+        policy, history = Stage1Policy(model, reference, output, limits, **flags), History
     elif search in ("v1", "v1_then_observe"):
         from .stage1_search import SearchHistory, SearchPolicy
-        policy, history = SearchPolicy(model, reference, output, limits, search), SearchHistory
+        policy, history = SearchPolicy(model, reference, output, limits, search, **flags), SearchHistory
     else:
         raise ValueError("未知 Stage 1 探索模式")
     hooks = NavigationHooks(context_factory=history, execute_decision=policy.execute,

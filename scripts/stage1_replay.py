@@ -1,4 +1,4 @@
-"""在固定的起步实拍和 Mark 上对照探索接口。默认只检查请求，--run 才调用模型。"""
+"""在固定实拍上对照起步探索或全局选图接口。默认只检查请求，--run 才调用模型。"""
 import argparse
 from hashlib import sha256
 import json
@@ -52,7 +52,55 @@ def _history(decisions, step):
     return v1, v3, feedback
 
 
-def _load(episode, steps, reference):
+def _observation(episode, positions, step):
+    pos = _one(positions, step, '观测位置')['position_ned_m']
+    obs = load_observation(episode, step, pos)
+    if set(obs.views) != set(VIEWS):
+        raise ValueError(f'第 {step} 轮需要完整四路画面')
+    return obs
+
+
+def _global_frame(episode, positions, trace, row, ref, obs, ids, current):
+    """从旧版联合请求中找回实际参与比较的原图。只读取当时已有的观测。"""
+    step = row['iteration']
+    source = row['sources'].get('local', {})
+    index, camera = source.get('iteration'), source.get('camera')
+    if (set(row['sources']) != {'local'} or type(index) is not int or not 0 <= index <= step
+            or camera not in VIEWS or row['previous_iteration'] != (step - 1 if step else None)):
+        raise ValueError(f'第 {step} 轮的实拍来源无效')
+    # 不能将后续的保留或本轮回答当作这次请求之前的局部观察。
+    kept = None
+    for event in trace[:trace.index(row)]:
+        if event['phase'] not in ('local', 'handoff'):
+            continue
+        if event.get('direct_handoff'):
+            kept = (event['iteration'], event['direct_handoff'])
+        elif (event.get('choice') or '').startswith('KEEP('):
+            kept = (event['iteration'], event['choice'][5:-1])
+    if kept != (index, camera):
+        raise ValueError(f'第 {step} 轮的局部实拍与保留记录不符')
+    local = _observation(episode, positions, index)
+    images = [('原始参考照片', ref), (f'local 实拍 第{index}轮 {camera}', local.views[camera].rgb)]
+    options = [f'KEEP({name})' for name in obs.views]
+    if step:
+        previous = _observation(episode, positions, step - 1)
+        for name, view in previous.views.items():
+            images.append(('上轮实拍 ' + name, view.rgb))
+            options.append(f'REUSE({name})')
+    options.append('REVISIT(local)')
+    joint = stage1._actions(ids) + options
+    if row.get('purpose') or row['options'] != joint:
+        raise ValueError(f'第 {step} 轮需使用包含全部选图选项的旧版联合请求')
+    recent = [{k: turn[k] for k in ('action', 'direction', 'status', 'translation_commanded')}
+              for turn in row['recent']]
+    data = dict(phase='global', recent=recent, options=joint,
+                mark_types={mark['waypoint_id']: mark['kind'] for mark in row['visible']})
+    raw = [('当前相机 ' + name, view.rgb) for name, view in obs.views.items()]
+    return dict(step=step, images=images + current, ids=ids, data=data,
+                raw=images + raw, options=['CONTINUE', *options])
+
+
+def _load(episode, steps, reference, global_observation):
     if not ((episode / 'observations.zip').is_file() or (episode / 'observations').is_dir()):
         raise ValueError('缺少 observations.zip 或 observations/ 原始四路 RGB-D，只有日志无法回放')
     if reference is None and not (episode / 'reference.jpg').is_file():
@@ -65,34 +113,39 @@ def _load(episode, steps, reference):
             # 原运行已清理参考图，保持字节一致。替换成带元数据的原图时重新清理。
             ref = (path.read_bytes() if image.format == 'JPEG' and not image.getexif()
                    and not {'comment', 'xmp', 'icc_profile'} & image.info.keys() else reference_jpeg(path))
-    decisions = _read(episode / 'decisions.jsonl')
+    decisions = [] if global_observation else _read(episode / 'decisions.jsonl')
     positions = [r for r in _read(episode / 'trajectory.jsonl') if r['event'] == 'decision_observation']
     legacy = not (episode / 'stage1.jsonl').exists()
+    if global_observation and legacy:
+        raise ValueError('全局对照需要 stage1.jsonl')
     trace = _read(episode / ('tools.jsonl' if legacy else 'stage1.jsonl'))
-    local = [r for r in trace if (r.get('event') == 'marks' if legacy else r.get('phase') == 'local')]
-    if any('v1_response' in r for r in local):
+    if global_observation:
+        rows = [r for r in trace if r.get('phase') == 'global']
+    else:
+        rows = [r for r in trace if (r.get('event') == 'marks' if legacy else r.get('phase') == 'local')]
         # 交接版无可用航点时还可能在同一帧追加一次转向请求。
-        local = [r for r in local if 'v1_response' in r]
+        if any('v1_response' in r for r in rows):
+            rows = [r for r in rows if 'v1_response' in r]
 
     for step in steps:
-        row = _one(local, step, '局部 Mark')
+        row = _one(rows, step, '全局请求' if global_observation else '局部 Mark')
         # 限定在首次共视或首次交接之前，此时原版也只输入五张图。
-        if row.get('match_steps') or any(
+        if not global_observation and (row.get('match_steps') or any(
                 r['iteration'] < step and
                 (r.get('phase') in ('global', 'orbit', 'review') or
                  (r.get('event') == 'scene' and r['call']['scene_shared']))
-                for r in trace):
+                for r in trace)):
             raise ValueError(f'第 {step} 轮已有历史共视或观察阶段记录，仅支持起步阶段')
-        pos = _one(positions, step, '观测位置')['position_ned_m']
-        obs = load_observation(episode, step, pos)
-        if set(obs.views) != set(VIEWS):
-            raise ValueError(f'第 {step} 轮需要完整四路画面')
+        obs = _observation(episode, positions, step)
         ids = [w['waypoint_id'] for w in row['visible']]
         if len(set(ids)) != len(ids) or not all(re.fullmatch(r'W[1-9][0-9]*', k) for k in ids):
             raise ValueError(f'第 {step} 轮存在重复或无效的 Mark 编号')
         current, shown = render_marks(obs, row['visible'])
         if [w['waypoint_id'] for w in shown] != ids:
             raise ValueError(f'第 {step} 轮无法重建原有 Mark，请核对照片、深度和位姿')
+        if global_observation:
+            yield _global_frame(episode, positions, trace, row, ref, obs, ids, current)
+            continue
         v1, v3, feedback = _history(decisions, step)
         if not legacy and 'v1_response' in row:
             # 新实验将 V1 的历史与四阶段历史分开维护，保留真实的 V1 请求输入。
@@ -117,14 +170,22 @@ class _Preview:
 
 def _ask(client, frame, case):
     step, images, ids = frame['step'], frame['images'], frame['ids']
+    if case == 'joint':
+        return stage1._ask_choice(client, step, frame['data'], images)
+    if case == 'observation':
+        return stage1.ask_observation(client, step, 'global', frame['raw'], frame['options'])
     if case == 'v3':
         return stage1.ask_local_v3(client, step, images, ids, frame['v3'])
     return v1_request.ask(client, step, images, ids, frame['v1'], frame['last_status'],
                           frame['last_error'], ablation=case)
 
 
-def replay(episode, output, *, steps=(7, 8), reference=None, run=False,
-           base_url=None, model=None, tool_mode='function_calling'):
+def replay(episode, output, *, steps=None, reference=None, run=False,
+           base_url=None, model=None, tool_mode=None, global_observation=False):
+    if steps is None:
+        steps = (30, 31, 32) if global_observation else (7, 8)
+    if tool_mode is None:
+        tool_mode = 'json_schema' if global_observation else 'function_calling'
     if not steps or any(i < 0 for i in steps) or len(steps) != len(set(steps)):
         raise ValueError('回放轮次须为不重复的非负整数')
     if (output.resolve().is_relative_to(episode.resolve()) or
@@ -137,11 +198,14 @@ def replay(episode, output, *, steps=(7, 8), reference=None, run=False,
             raise ValueError('--run 需要 --model 和不含凭据、查询参数的 --base-url')
     preview = _Preview(tool_mode)
     requests, jobs = [], []
-    for frame in _load(episode, steps, reference):
-        checksums = {caption: sha256(rgb).hexdigest() for caption, rgb in frame['images']}
-        missing = any(turn['action'] and turn.get('reason') is None for turn in frame['v1'])
-        for case in (*v1_request.ABLATIONS, 'v3'):
-            row = dict(iteration=frame['step'], case=case, images=checksums, marks=frame['ids'])
+    cases = ('joint', 'observation') if global_observation else (*v1_request.ABLATIONS, 'v3')
+    for frame in _load(episode, steps, reference, global_observation):
+        missing = any(turn['action'] and turn.get('reason') is None for turn in frame.get('v1', []))
+        for case in cases:
+            images = frame['raw'] if case == 'observation' else frame['images']
+            checksums = {caption: sha256(rgb).hexdigest() for caption, rgb in images}
+            row = dict(iteration=frame['step'], case=case, images=checksums,
+                       marks=[] if case == 'observation' else frame['ids'])
             if missing and case in ('v1', 'no_view', 'expanded_actions'):
                 row['skipped'] = '没有原始历史 reason，无法复现该项。请使用 V1 探索日志。'
             else:
@@ -170,11 +234,13 @@ def main():
     parser.add_argument('--episode', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--reference', type=Path, help='原任务参考图，缺省读取回合中的 reference.jpg')
-    parser.add_argument('--steps', type=int, nargs='+', default=[7, 8])
+    parser.add_argument('--global-observation', action='store_true', help='对照旧版全局联合决策与原图独立选图')
+    parser.add_argument('--steps', type=int, nargs='+', help='默认起步 7 8，全局 30 31 32')
     parser.add_argument('--run', action='store_true')
     parser.add_argument('--base-url')
     parser.add_argument('--model')
-    parser.add_argument('--tool-mode', choices=('function_calling', 'json_schema'), default='function_calling')
+    parser.add_argument('--tool-mode', choices=('function_calling', 'json_schema'),
+                        help='默认起步 function_calling，全局 json_schema')
     try:
         print(json.dumps(replay(**vars(parser.parse_args())), ensure_ascii=False))
     except (ValueError, KeyError, OSError, BadZipFile) as error:

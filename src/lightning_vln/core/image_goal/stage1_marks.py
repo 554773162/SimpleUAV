@@ -5,7 +5,8 @@ from lightning_vln.core.geometry import rotation
 from lightning_vln.core.motion_options import repeated_direction
 
 from .candidates import _clear, travel_options
-from .framing import framing_options
+from .framing import _reframe, framing_options
+from .marks import _pixel
 from .recovery import recovery_options
 
 
@@ -40,7 +41,27 @@ def _orbit(obs, anchor, limits, failed, global_view):
     return arcs + framing_options(obs, None, limits, failed, "partial", False)
 
 
-def stage_options(phase, obs, anchor, trail, limits, failed, *, global_view=None):
+def _reframe_by_view(obs, view, limits, failed):
+    """只使用保留照片的世界系水平朝向，不假设远景的实际距离。"""
+    forward = rotation(view.quaternion)[:, 0]
+    forward[2] = 0.
+    norm = np.linalg.norm(forward)
+    if norm < 1e-6:
+        return
+    forward /= norm
+    right = np.array([-forward[1], forward[0], 0.])
+    for kind, _, direction in _reframe(forward, right):
+        unit = direction / np.linalg.norm(direction)
+        for scale in (1., .5, .25):
+            goal = obs.position + unit * (scale * limits.max_step_len)
+            if not any(_pixel(v, goal, v.depth.shape[::-1]) is not None for v in obs.views.values()):
+                continue
+            if _clear(obs, goal, limits, failed):
+                yield dict(kind=kind, xyz=goal.tolist())
+                break
+
+
+def stage_options(phase, obs, anchor, trail, limits, failed, *, global_view=None, fallback_view=None):
     """anchor 只提供当前观察区域的临时方向和距离，不需要共视报告或实体标注。"""
     if phase not in ("local", "global", "orbit", "review"):
         raise ValueError(f"未知观察阶段 {phase}")
@@ -49,9 +70,12 @@ def stage_options(phase, obs, anchor, trail, limits, failed, *, global_view=None
     if phase == "orbit":
         options = _orbit(obs, anchor, limits, failed, global_view)
     elif phase != "local":
-        framing = framing_options(obs, anchor, limits, failed, "partial", False)
-        if phase == "global":
-            framing = [opt for opt in framing if opt["kind"] == "reframe"]
+        if phase == "global" and anchor is None and fallback_view is not None:
+            framing = _reframe_by_view(obs, fallback_view, limits, failed)
+        else:
+            framing = framing_options(obs, anchor, limits, failed, "partial", False)
+            if phase == "global":
+                framing = [opt for opt in framing if opt["kind"] == "reframe"]
         options.extend(_recovery(obs, trail, limits, failed))
         options.extend(framing)
     if phase != "orbit":

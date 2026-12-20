@@ -21,7 +21,7 @@ class SearchTests(unittest.TestCase):
         self.world = World()
         self.ref = self.world.frames["front"][0]
 
-    def play(self, mode, steps, *answers, transport="function_calling"):
+    def play(self, mode, steps, *answers, transport="function_calling", **flags):
         self.calls = []
         out = self.root / (mode + transport)
         out.mkdir()
@@ -48,6 +48,9 @@ class SearchTests(unittest.TestCase):
                 name = "choose_view"
                 if choice == "MOVE":
                     choice = next(v for v in state["options"] if v.startswith("MOVE("))
+                if choice == "ascent":
+                    key = next(k for k, kind in state["mark_types"].items() if kind == "ascent")
+                    choice = f"MOVE({key})"
                 self.assertIn(choice, state["options"])
                 args = dict(choice=choice)
             if "tools" in body:
@@ -59,7 +62,7 @@ class SearchTests(unittest.TestCase):
                 args["action"] = name
             return dict(choices=[dict(finish_reason="stop", message=dict(content=json.dumps(args)))])
         with patch.object(client, "_http_json", side_effect=http):
-            result = run_stage1(self.world, client, self.ref, out, Limits(decisions=steps), search=mode)
+            result = run_stage1(self.world, client, self.ref, out, Limits(decisions=steps), search=mode, **flags)
         self.assertEqual(next(plan, None), None)
         self.log = [json.loads(x) for x in (out / "stage1.jsonl").read_text().splitlines()]
         self.assertEqual(result["stage1_requests"], len(self.log))
@@ -133,3 +136,59 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(result["travel_m"], 0.)
         self.assertEqual(self.calls[2][0]["recent"][0]["status"], "unobserved_or_near_obstacle")
         self.assertEqual(self.calls[2][0]["last_status"], "unobserved_or_near_obstacle")
+
+    def test_raw_observation_then_flight_and_live_alignment(self):
+        for mode in ("json_schema", "function_calling"):
+            with self.subTest(transport=mode):
+                self.world = World()
+                result = self.play("v1_then_observe", 3, "explore", "KEEP(left)",
+                                   "CONTINUE", "SCAN(back)", "REUSE(front)",
+                                   "MOVE", "KEEP(right)", "ALIGN(front)",
+                                   transport=mode, split_observation=True)
+                self.assertEqual(result["alignment"], dict(iteration=2, camera="front"))
+                self.assertEqual(result["representatives"]["global"], dict(iteration=0, camera="front"))
+                self.assertEqual(_alignment_options(self.path, result), {(2, k) for k in self.world.frames})
+                self.assertEqual([r["purpose"] for r in self.log[2:]],
+                                 ["observation", "flight", "observation", "flight", "observation", "observation"])
+                for (state, images), event in zip(self.calls[2:], self.log[2:]):
+                    self.assertEqual(state["options"], event["options"])
+                    if state["purpose"] == "observation":
+                        self.assertEqual(set(state), {"phase", "purpose", "options"})
+                        self.assertEqual(images[-4:], [v[0] for v in self.world.frames.values()])
+                        self.assertFalse(any(t.startswith(("MOVE", "SCAN")) for t in state["options"]))
+                        self.assertEqual(event["visible"], [])
+                    else:
+                        self.assertTrue(all(t.startswith(("MOVE", "SCAN")) for t in state["options"]))
+                        self.assertTrue(state["mark_types"])
+                        self.assertNotEqual(images[-4:], [v[0] for v in self.world.frames.values()])
+                self.assertFalse(any(t.startswith("KEEP(") for t in self.log[5]["options"]))
+                self.assertEqual(len((self.path / "decisions.jsonl").read_text().splitlines()), 3)
+
+    def test_revisit_generates_only_one_set_of_marks(self):
+        result = self.play("v3", 1, "KEEP(left)", "REVISIT(local)", "SCAN(back)",
+                           transport="json_schema", split_observation=True)
+        self.assertEqual(result["representatives"], {})
+        self.assertEqual([(r["phase"], r["purpose"]) for r in self.log],
+                         [("local", "observation"), ("global", "observation"), ("local", "flight")])
+        self.assertEqual(self.log[-1]["visible"][0]["waypoint_id"], "W1")
+
+    def test_scale_only_and_split_scale_survive_invalid_anchor_and_live_guard(self):
+        for split, mode in [(False, "function_calling"), (True, "json_schema")]:
+            with self.subTest(split=split):
+                self.world = World()
+                self.world.frames["left"][1].fill(285.)
+                self.world.blocked = True
+                moves = ["CONTINUE", "ascent"] if split else ["ascent"]
+                result = self.play("v1_then_observe", 2, "explore", "KEEP(left)", *moves, *moves,
+                                   scale_motion=True, split_observation=split, transport=mode)
+                self.assertEqual(result["travel_m"], 0.)
+                one, two = [r for r in self.log if r["phase"] == "global" and r["visible"]]
+                self.assertFalse(one["has_depth_anchor"])
+                self.assertTrue(one["uses_view_direction"])
+                self.assertIn("reframe", {m["kind"] for m in one["visible"]})
+                self.assertTrue(any(m.get("reduced_slope") for m in two["visible"]))
+                for line in (self.path / "decisions.jsonl").read_text().splitlines():
+                    execution = json.loads(line)["execution"]
+                    self.assertGreater(execution["planned_climb_m"], 0)
+                    self.assertEqual(execution["actual_climb_m"], 0)
+                    self.assertEqual(execution["status"], "unobserved_or_near_obstacle")

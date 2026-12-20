@@ -1,6 +1,7 @@
 """固定照片与航点，检查回放输入隔离，网络仅由模拟服务代替。"""
 import json
 import base64
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import tempfile
@@ -147,6 +148,87 @@ class ReplayTests(unittest.TestCase):
             dict(iteration=7, event='marks', visible=self.marks)])
         with self.assertRaisesRegex(ValueError, '起步阶段'):
             replay(self.episode, self.output, steps=[7])
+
+    def global_rows(self):
+        world = StationaryWorld()
+        world.prepare(np.array([0., 0., -5.]), None)
+        steps = (0, 29, 30, 31, 32)
+        photos = {}
+        with ZipFile(self.zip, 'w') as archive:
+            for i in steps:
+                obs = world.observe()
+                buf = BytesIO()
+                Image.new('RGB', (128, 128), (20 + i * 5, 0, 20)).save(buf, 'JPEG')
+                obs.views['front'].rgb = buf.getvalue()
+                photos[i] = sha256(buf.getvalue()).hexdigest()
+                save_observation(archive, i, obs)
+        write(self.episode / 'trajectory.jsonl', [
+            dict(iteration=i, event='decision_observation', position_ned_m=world.position().tolist())
+            for i in steps])
+        modes = ['MOVE(W77)', 'SCAN(left)', 'SCAN(right)', 'SCAN(back)']
+        photos_options = [f'{action}({name})' for action in ('KEEP', 'REUSE') for name in obs.views]
+        rows = [dict(iteration=0, phase='handoff', choice='KEEP(front)')]
+        rows.extend(dict(iteration=i, phase='global', previous_iteration=i-1,
+                         sources={'local': dict(iteration=0, camera='front')},
+                         recent=[dict(action='move', direction=None, status='reached',
+                                      translation_commanded=True, reason='private-reason')],
+                         visible=[dict(self.marks[0], kind='explore')], choice='private-choice',
+                         options=modes + photos_options + ['REVISIT(local)']) for i in steps[2:])
+        write(self.episode / 'stage1.jsonl', rows)
+        return rows, photos
+
+    def test_global_replay_current_raw_and_marked_same_history(self):
+        _, photos = self.global_rows()
+        (self.episode / 'decisions.jsonl').unlink()
+        with patch.object(VLM, '_http_json', side_effect=AssertionError):
+            result = replay(self.episode, self.output, global_observation=True)
+        self.assertEqual((result['planned'], result['tool_mode']), (6, 'json_schema'))
+        rows = self.read()
+        self.assertNotIn('private-', str(rows))
+        for step, joint, raw in zip((30, 31, 32), rows[::2], rows[1::2]):
+            self.assertEqual((joint['case'], raw['case']), ('joint', 'observation'))
+            self.assertEqual((joint['marks'], raw['marks']), (['W77'], []))
+            self.assertEqual(joint['input']['options'][4:], raw['input']['options'][1:])
+            self.assertEqual(raw['input']['options'][0], 'CONTINUE')
+            self.assertNotIn('recent', raw['input'])
+            self.assertNotIn('W77', str(raw['input']))
+            self.assertEqual(raw['images']['当前相机 front'], photos[step])
+            self.assertNotEqual(raw['images']['当前相机 front'], joint['images']['当前相机 front'])
+            for row in (joint, raw):
+                self.assertEqual(len(row['images']), 10)
+                self.assertEqual(row['images']['local 实拍 第0轮 front'], photos[0])
+                self.assertEqual(row['images']['上轮实拍 front'], photos[step-1])
+
+    def test_global_replay_independent_choices_without_motion(self):
+        self.global_rows()
+        replies = iter(['MOVE(W77)', 'REUSE(left)'])
+
+        def http(request):
+            body = json.loads(request.data)
+            self.assertNotIn('private-', str(body))
+            answer = next(replies)
+            if answer == 'REUSE(left)':
+                self.assertNotIn('W77', str(body['messages'][1]['content'][0]))
+            return dict(choices=[dict(finish_reason='stop', message=dict(content=json.dumps({'choice': answer})))])
+
+        with patch.object(VLM, '_http_json', side_effect=http):
+            replay(self.episode, self.output, global_observation=True, steps=[31], run=True,
+                   base_url='http://localhost/v1', model='test')
+        rows = (self.output / 'results.jsonl').read_text().splitlines()
+        self.assertEqual([json.loads(row)['response']['choice'] for row in rows], ['MOVE(W77)', 'REUSE(left)'])
+
+    def test_global_replay_rejects_wrong_source_or_split_request_before_network(self):
+        rows, _ = self.global_rows()
+        for changes in [dict(previous_iteration=28),
+                        dict(sources={'local': dict(iteration=0, camera='left')}),
+                        dict(sources={'local': dict(iteration=32, camera='front')}),
+                        dict(options=['CONTINUE', 'KEEP(front)'])]:
+            write(self.episode / 'stage1.jsonl', [*rows[:2], dict(rows[2], **changes), rows[3]])
+            with (self.subTest(changes=changes), patch.object(VLM, '_http_json', side_effect=AssertionError),
+                  self.assertRaises(ValueError)):
+                replay(self.episode, self.output, global_observation=True, run=True,
+                       base_url='http://localhost/v1', model='test')
+            self.assertFalse(self.output.exists())
 
     def test_reject_incomplete_or_invalid_frames_before_network(self):
         with self.assertRaisesRegex(ValueError, '--model'):

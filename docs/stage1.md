@@ -6,6 +6,56 @@
 
 [四阶段策略](../src/lightning_vln/core/image_goal/stage1.py) · [航点生成](../src/lightning_vln/core/image_goal/stage1_marks.py) · [配置](../configs/experiments/image-stage1.example.json) · [复现](#run) · [盲评](#blind)
 
+<a id="split"></a>
+
+## 分开判断是否保留照片和下一步如何飞
+
+[V4 混合组](https://github.com/554773162/SimpleUAV/tree/68c2c5de345613680d49b4f07e29211a4d6f6837/experiments/barnyard-0/v4)第 0 轮已交接，之后 40 次全局决策都选择了移动。另一个可直接核对的现象是，局部代表图中心深度超出定位范围，40 轮没有一个可见的 `reframe`。把两个问题分开做对照。旧配置默认关闭两个开关，[新示例](../configs/experiments/image-stage1-split.example.json)同时开启，沿用 V4 的 `v1_then_observe`、`json_schema` 和 40 轮预算。
+
+| 组别 | `split_observation` | `scale_motion` | 检查什么 |
+|---|---|---|---|
+| A | false | false | 复测原混合接口 |
+| B | true | false | 原图独立选图能否改变全局保留、进入绕行和综合判断的情况 |
+| C | false | true | 联合决策下拉远候选能否出现，是否被选中，计划爬升实际完成了多少 |
+| D | true | true | 两项合用时能否实际获得并确认匹配画面 |
+
+两个开关也支持 `v3`，纯 `v1` 不经过四阶段，不能启用。每组用新目录，保持场景、参考图、初始位姿、模型和请求协议相同。冻结和运行见[第 4 节](#run)，把示例文件名换成 `image-stage1-split.example.json`。开关随配置、单回合记录与汇总结算保存。保持建图关闭。
+
+### 原图判断与飞行动作
+
+1. 混合组保留原有 V1 提案和局部交接。交接后先比较原始参考图、已有阶段实拍与当前四路未画 Mark 的原图。全局阶段仍提供上轮四路原图。选图请求不含选点列表、动作历史或上轮理由，不要求给图中物体命名。
+2. 全局判断可用 `KEEP` 保留当前图、`REUSE` 保留上一轮的图、`REVISIT` 重选阶段、`CONTINUE` 请求继续取景。一张可供换方位比较的全局照片无需已经对齐。保留后进入绕式观察。刚进入绕式时还没有侧向位移，直接选择飞行动作。后续继续沿用第 3 节的实际位移检查。
+3. 需要继续取景或重选阶段时，才在当前实拍副本画 Mark。模型只在 `MOVE(W…)` 和 `SCAN` 中选择。同一轮最多执行一个飞行动作。综合判断仍只允许对当前一路实拍声明 `ALIGN`。没有自动保留、按轮数强制推进或预算到期自动对齐。
+4. `stage1.jsonl` 中用 `purpose=observation` 和 `purpose=flight` 区分两次请求，局部提案与交接沿用旧记录。对比时分别统计有保留机会的判断次数、实际保留来源、进入绕式及综合判断的轮次、总调用数和耗时。相同飞行预算下，拆分可能增加模型调用与悬停时间。
+
+### 无有效中心深度时的拉远与斜升
+
+全局阶段的中心深度无效时，仅从局部代表图的世界系水平光轴生成反向或斜后方向，不给远景假设距离。下视相机不作水平方向依据。历史方位可能已过时，实际是否扩大取景需用下一轮实拍判断。只有通过当前深度检查、可投影且未被去重的航点才交给模型。
+
+向上的 `ascent` 和 `reframe` 同时预检整段和首个短控制步。原方向未通过时可试一次较缓斜率，保持航段长度和水平朝向，将原方向垂直分量减半后归一化。上一段计划爬升且触发深度保护时，下一次全局候选优先尝试缓坡。两种斜率应用相同的安全检查。选点后仍按实时深度执行，受阻会停下，没有盲升或自动重飞。
+
+核对 `stage1.jsonl` 中的 `has_depth_anchor`、`uses_view_direction` 和各个可见航点的 `kind`、`reduced_slope`。再按轮次和 W 编号关联 `decisions.jsonl`，读取 `execution` 的 `planned_climb_m`、`actual_climb_m`（净升高为正，包含漂移）、`control_commands` 和 `status`。选中斜升不代表获得了更高机位。
+
+### 在 V4 旧轨迹上先做同帧对照
+
+从[归档](https://github.com/554773162/SimpleUAV/tree/68c2c5de345613680d49b4f07e29211a4d6f6837/experiments/barnyard-0/v4/v1_then_observe/results/episode_0000)取 `observations.zip`、`reference.jpg`、`trajectory.jsonl`、`stage1.jsonl` 放入同一目录。下面用独立工作树保留新代码。
+
+```bash
+git fetch origin experiments/barnyard-0-stage1-v4
+git worktree add --detach ../stage1-v4-archive 68c2c5de345613680d49b4f07e29211a4d6f6837
+episode=../stage1-v4-archive/experiments/barnyard-0/v4/v1_then_observe/results/episode_0000
+python scripts/stage1_replay.py --global-observation --episode "$episode" --output outputs/global-check
+```
+
+默认只重建第 30、31、32 轮各两条请求。模型服务可用时再运行下列命令。
+
+```bash
+python scripts/stage1_replay.py --global-observation --episode "$episode" --output outputs/global-model \
+  --steps 30 31 32 --run --base-url http://127.0.0.1:8000/v1 --model Qwen3.6-35B-A3B-FP8
+```
+
+`joint` 重建旧全局请求，`observation` 用同一批实拍独立选图。每轮沿用当时已有的局部图和上轮图，不串接离线回答，不飞行。两种请求同时改变选项、提示、Mark 和动作历史，只能比较整套接口。预览的 `request_sha256` 对消息、schema 和工具定义取摘要，与归档中完整 HTTP 请求体的哈希口径不同。取景获取和确认效果仍需新轨迹与[盲评](#blind)检验。
+
 <a id="search"></a>
 
 ## 起步探索对照

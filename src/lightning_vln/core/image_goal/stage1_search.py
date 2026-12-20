@@ -40,8 +40,8 @@ class SearchHistory(History):
 
 
 class SearchPolicy(Stage1Policy):
-    def __init__(self, model, reference, output, limits, search):
-        super().__init__(model, reference, output, limits)
+    def __init__(self, model, reference, output, limits, search, **flags):
+        super().__init__(model, reference, output, limits, **flags)
         self.search = search
         self.best = None
         self.match_steps = 0

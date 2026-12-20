@@ -54,6 +54,36 @@ class Stage1EntryTests(unittest.TestCase):
                 core.save(self.config, dict(self.cfg, variant=variant, stage1_search=search))
                 launcher.configure(self.config)
 
+    def test_observation_and_motion_switches_are_independent_and_frozen(self):
+        example = core.read(core.REPO / 'configs/experiments/image-stage1-split.example.json')
+        self.assertEqual(example, dict(self.cfg, stage1_search='v1_then_observe',
+                                       split_observation=True, scale_motion=True))
+        for raw, scale in [(False, False), (True, False), (False, True), (True, True)]:
+            flags = dict(split_observation=raw, scale_motion=scale)
+            core.save(self.config, dict(example, **flags))
+            root = self.root / f'{raw}-{scale}'
+            checked = launcher.command('image-check', self.config, None)
+            prepared = launcher.command('image-prepare', self.config, root)
+            frozen = launcher.verified_snapshot(root)
+            world = Mock(last_prepare={})
+            world.collided.return_value = False
+            world.collision_record.return_value = dict(spawn_collision=False, collision_phase=None)
+            with (patch.object(launcher, 'REPO', frozen), patch.object(adapter, 'AirSimWorld', return_value=world),
+                  patch('lightning_vln.core.image_goal.stage1.run_stage1',
+                        side_effect=lambda *a, **kw: dict(status='decision_limit')) as navigate):
+                result = launcher.command('image-run', None, root)
+            self.assertEqual(navigate.call_args.kwargs, dict(search='v1_then_observe',
+                             **{k: v for k, v in flags.items() if v}))
+            for record in (checked, prepared, core.read(frozen / 'config.json'), result,
+                           core.read(root / 'results/episode_0000/summary.json')):
+                self.assertEqual({k: record[k] for k in flags}, flags)
+        for name in ('split_observation', 'scale_motion'):
+            for changes in ({name: 1}, {name: 'false'}, {name: True, 'stage1_search': 'v1'},
+                            {name: True, 'variant': 'full'}):
+                core.save(self.config, self.cfg | changes)
+                with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, name):
+                    launcher.configure(self.config)
+
     def test_search_examples_are_paired_and_frozen(self):
         for suffix, search in [('v1', 'v1'), ('v1-observe', 'v1_then_observe')]:
             with self.subTest(search=search):
