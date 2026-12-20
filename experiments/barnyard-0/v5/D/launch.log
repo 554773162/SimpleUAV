@@ -1,0 +1,25 @@
+available model ('http://127.0.0.1:18836', {'port': 18836, 'busy': 25, 'waiting': 0, 'maxseq': 32, 'available': 13387})
+2026-12-20T13:40:48.514+00:00 boot 37481 0 3209607
+2026-12-20T13:40:54.517+00:00 ready 37481
+2026-12-20T13:41:25.531+00:00 18831 {
+  "action": "explore",
+  "scene_shared": false,
+  "view": "front",
+  "prefer_current": false,
+  "waypoint_id": "W1",
+  "reason": "当前处于初始状态，尚未与参考图建立共视。参考图显示的是谷仓正面，当前front视角可见W1处的谷仓，但视角较高且包含农田，尚未对齐。选择W1作为探索目标，以接近参考图所示的谷仓正面位置。"
+} 24.37
+127.0.0.1 - - [20/Dec/2026 13:41:25] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:27.485+00:00 18831 {"choice": "KEEP(left)"} 1.94
+127.0.0.1 - - [20/Dec/2026 13:41:27] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:29.356+00:00 18836 {"choice": "KEEP(left)"} 1.856
+127.0.0.1 - - [20/Dec/2026 13:41:29] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:31.323+00:00 18836 {"choice": "MOVE(W11)"} 1.92
+127.0.0.1 - - [20/Dec/2026 13:41:31] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:54.379+00:00 18836 {"choice": "KEEP(left)"} 2.94
+127.0.0.1 - - [20/Dec/2026 13:41:54] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:59.164+00:00 18836 {
+  "choice": "ALIGN(right)"
+} 4.762
+127.0.0.1 - - [20/Dec/2026 13:41:59] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:59.278+00:00 runner exit 0

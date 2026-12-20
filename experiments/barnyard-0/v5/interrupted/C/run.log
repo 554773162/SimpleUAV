@@ -1,0 +1,42 @@
+iteration=0 status=unobserved_or_near_obstacle model_s=31.20
+iteration=1 status=unobserved_or_near_obstacle model_s=3.01
+iteration=2 status=unobserved_or_near_obstacle model_s=2.60
+iteration=3 status=unobserved_or_near_obstacle model_s=7.02
+iteration=4 status=unobserved_or_near_obstacle model_s=7.13
+iteration=5 status=unobserved_or_near_obstacle model_s=2.34
+iteration=6 status=motion_timeout model_s=6.34
+iteration=7 status=motion_timeout model_s=7.21
+iteration=8 status=motion_timeout model_s=7.99
+iteration=9 status=motion_timeout model_s=3.23
+Traceback (most recent call last):
+  File "$RUN_ROOT/C/barnyard-0/frozen/scripts/experiment.py", line 5, in <module>
+    main()
+  File "$RUN_ROOT/C/barnyard-0/frozen/scripts/portable_experiments/cli.py", line 46, in main
+    print(json.dumps(command(args.action, args.config, args.output), ensure_ascii=False, indent=2))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/scripts/portable_experiments/image_goal.py", line 117, in command
+    metrics = run(read(frozen / 'config.json'), root / 'results')
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/adapters/uavon/image_goal.py", line 133, in run
+    summary = navigate(world, model, rgb, episode, limits, **options)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/image_goal/stage1.py", line 336, in run_stage1
+    return run_agent(world, policy, "", output, limits, hooks=hooks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/agent.py", line 171, in run_agent
+    return _run_agent(world, model, instruction, output, limits, motion, trajectory, logged_decisions, observations, hooks=hooks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/agent.py", line 373, in _run_agent
+    run_decisions(limits.decisions, decision_step)
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/episode.py", line 5, in run_decisions
+    if step(iteration) is False:
+       ^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/agent.py", line 219, in decision_step
+    observation = world.observe()
+                  ^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/simulator.py", line 279, in observe
+    observation = self._observe_once(with_rgb)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "$RUN_ROOT/C/barnyard-0/frozen/src/lightning_vln/core/simulator.py", line 336, in _observe_once
+    raise RGBDepthTimeMismatch(name, delta_ns)
+lightning_vln.core.simulator.RGBDepthTimeMismatch: RGB 与 depth 时间差超过 100ms：front (105.002ms)

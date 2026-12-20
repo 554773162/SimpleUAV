@@ -1,0 +1,19 @@
+2026-12-20T13:41:12.015+00:00 18832 {
+  "choice": "MOVE(W528)"
+} 2.259
+127.0.0.1 - - [20/Dec/2026 13:41:12] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:13.459+00:00 18832 {"choice": "KEEP(left)"} 1.419
+127.0.0.1 - - [20/Dec/2026 13:41:13] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:15.603+00:00 18832 {
+  "choice": "MOVE(W545)"
+} 2.122
+127.0.0.1 - - [20/Dec/2026 13:41:15] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:16.980+00:00 18832 {"choice": "KEEP(left)"} 1.353
+127.0.0.1 - - [20/Dec/2026 13:41:16] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:19.963+00:00 18832 {
+  "choice": "MOVE(W558)"
+} 2.95
+127.0.0.1 - - [20/Dec/2026 13:41:19] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:21.835+00:00 18832 {"choice": "KEEP(left)"} 1.851
+127.0.0.1 - - [20/Dec/2026 13:41:21] "POST /v1/chat/completions HTTP/1.1" 200 -
+{"dry_run": false, "tool_mode": "json_schema", "model": "Qwen3.6-35B-A3B-FP8", "planned": 6, "skipped": 0}

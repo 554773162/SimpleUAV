@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "benchmark": "uavon-image-goal",
+  "variant": "stage1",
+  "stage1_search": "v1_then_observe",
+  "split_observation": false,
+  "scale_motion": false,
+  "scene": "Barnyard_test",
+  "model": "Qwen3.6-35B-A3B-FP8",
+  "tool_mode": "json_schema",
+  "vehicle": "Drone_1",
+  "decisions": 40
+}

@@ -1,0 +1,465 @@
+{
+  "dry_run": false,
+  "tool_mode": "json_schema",
+  "model": "Qwen3.6-35B-A3B-FP8",
+  "planned": 6,
+  "skipped": 0,
+  "requests": [
+    {
+      "iteration": 30,
+      "case": "joint",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "local 实拍 第0轮 left": "d17980252f1f4977dfb3e0d0637e045f41ccdfbaf94397d2f56fb95935845ad9",
+        "上轮实拍 front": "051d195adc1ad531a82ecd95847895cf3a249c8d245bedd634c4175b499beac8",
+        "上轮实拍 left": "f8048b9bfcb055312b39ef84c0070a86735350344eaf195f1c5409af69943383",
+        "上轮实拍 right": "1c3a2cf3a6f726b75e56b309892c71e683a3e1ce10bbcc510df0e241c5f28b7b",
+        "上轮实拍 down": "9d003cf6311be9ce6af335e235f97958280e3103c0777819997d98a39ce6f550",
+        "当前相机 front": "568b1b0e615d9401f3e94cf8bac84ac5e4dc284804c94bd0e9a7c5305eb0496e",
+        "当前相机 left": "4f209ee536a0f52998699c73b73a048246568ebfb06ff23b7b44ad7235b50f85",
+        "当前相机 right": "d52f8aaabd62ea936af45b05ff451bb1c2a81d464212edf2115b9eaae0071da8",
+        "当前相机 down": "c2fbd2106a550fa588e4b565ce8e42bb67a2f6dc5416c5900375c45722d416ae"
+      },
+      "marks": [
+        "W518",
+        "W519",
+        "W520",
+        "W521",
+        "W522",
+        "W523",
+        "W524",
+        "W525",
+        "W526",
+        "W527",
+        "W528",
+        "W529",
+        "W530",
+        "W531",
+        "W532",
+        "W533",
+        "W534"
+      ],
+      "version": "stage1_visual_observation_v1",
+      "input": {
+        "phase": "global",
+        "recent": [
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          }
+        ],
+        "options": [
+          "MOVE(W518)",
+          "MOVE(W519)",
+          "MOVE(W520)",
+          "MOVE(W521)",
+          "MOVE(W522)",
+          "MOVE(W523)",
+          "MOVE(W524)",
+          "MOVE(W525)",
+          "MOVE(W526)",
+          "MOVE(W527)",
+          "MOVE(W528)",
+          "MOVE(W529)",
+          "MOVE(W530)",
+          "MOVE(W531)",
+          "MOVE(W532)",
+          "MOVE(W533)",
+          "MOVE(W534)",
+          "SCAN(left)",
+          "SCAN(right)",
+          "SCAN(back)",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)",
+          "REUSE(front)",
+          "REUSE(left)",
+          "REUSE(right)",
+          "REUSE(down)",
+          "REVISIT(local)"
+        ],
+        "mark_types": {
+          "W518": "ascent",
+          "W519": "ascent",
+          "W520": "ascent",
+          "W521": "ascent",
+          "W522": "ascent",
+          "W523": "ascent",
+          "W524": "ascent",
+          "W525": "ascent",
+          "W526": "ascent",
+          "W527": "explore",
+          "W528": "explore",
+          "W529": "explore",
+          "W530": "explore",
+          "W531": "explore",
+          "W532": "explore",
+          "W533": "explore",
+          "W534": "explore"
+        }
+      },
+      "request_sha256": "1fb50f5d0a61f3390a45d3860d6fb14821616ae70dc99cb0d097a1cb0de11c8d"
+    },
+    {
+      "iteration": 30,
+      "case": "observation",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "local 实拍 第0轮 left": "d17980252f1f4977dfb3e0d0637e045f41ccdfbaf94397d2f56fb95935845ad9",
+        "上轮实拍 front": "051d195adc1ad531a82ecd95847895cf3a249c8d245bedd634c4175b499beac8",
+        "上轮实拍 left": "f8048b9bfcb055312b39ef84c0070a86735350344eaf195f1c5409af69943383",
+        "上轮实拍 right": "1c3a2cf3a6f726b75e56b309892c71e683a3e1ce10bbcc510df0e241c5f28b7b",
+        "上轮实拍 down": "9d003cf6311be9ce6af335e235f97958280e3103c0777819997d98a39ce6f550",
+        "当前相机 front": "f16e2fff68f0bc1a141b9f1eba84504bd118c0ebdbe5ba6a8ae26f7911edccae",
+        "当前相机 left": "883b39f62618520a0a94b592095326cd5d3d120c6a477273e8319f9c66d6f4ec",
+        "当前相机 right": "317db1df7567332bed9b0dbc443f913faf2ee30134a6747a81b15f41502758fc",
+        "当前相机 down": "c2fbd2106a550fa588e4b565ce8e42bb67a2f6dc5416c5900375c45722d416ae"
+      },
+      "marks": [],
+      "version": "stage1_observation_v1",
+      "input": {
+        "phase": "global",
+        "purpose": "observation",
+        "options": [
+          "CONTINUE",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)",
+          "REUSE(front)",
+          "REUSE(left)",
+          "REUSE(right)",
+          "REUSE(down)",
+          "REVISIT(local)"
+        ]
+      },
+      "request_sha256": "4fec0e4bf9adf939855361e4a1a4b93c40c7df356c45e67a6a4ac70180b6b805"
+    },
+    {
+      "iteration": 31,
+      "case": "joint",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "local 实拍 第0轮 left": "d17980252f1f4977dfb3e0d0637e045f41ccdfbaf94397d2f56fb95935845ad9",
+        "上轮实拍 front": "f16e2fff68f0bc1a141b9f1eba84504bd118c0ebdbe5ba6a8ae26f7911edccae",
+        "上轮实拍 left": "883b39f62618520a0a94b592095326cd5d3d120c6a477273e8319f9c66d6f4ec",
+        "上轮实拍 right": "317db1df7567332bed9b0dbc443f913faf2ee30134a6747a81b15f41502758fc",
+        "上轮实拍 down": "c2fbd2106a550fa588e4b565ce8e42bb67a2f6dc5416c5900375c45722d416ae",
+        "当前相机 front": "fe35d935f00d1bfa15e7fce7ff615740826fb3470d4f6fdfc7fc26a6a5f77929",
+        "当前相机 left": "1359505a5d47ff9f4bb426e4fc4918baf782d20296703c999feb4de1b3560c95",
+        "当前相机 right": "6eeda94b7a73d25c419dfdee97d26c393d274fe79cea955fbe0b90045e5b723c",
+        "当前相机 down": "f47c533d7d092b9032cca9071c8b6a593445ce860c82881e00742695796e52d4"
+      },
+      "marks": [
+        "W535",
+        "W536",
+        "W537",
+        "W538",
+        "W539",
+        "W540",
+        "W541",
+        "W542",
+        "W543",
+        "W544",
+        "W545",
+        "W546",
+        "W547",
+        "W548",
+        "W549",
+        "W550",
+        "W551"
+      ],
+      "version": "stage1_visual_observation_v1",
+      "input": {
+        "phase": "global",
+        "recent": [
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          }
+        ],
+        "options": [
+          "MOVE(W535)",
+          "MOVE(W536)",
+          "MOVE(W537)",
+          "MOVE(W538)",
+          "MOVE(W539)",
+          "MOVE(W540)",
+          "MOVE(W541)",
+          "MOVE(W542)",
+          "MOVE(W543)",
+          "MOVE(W544)",
+          "MOVE(W545)",
+          "MOVE(W546)",
+          "MOVE(W547)",
+          "MOVE(W548)",
+          "MOVE(W549)",
+          "MOVE(W550)",
+          "MOVE(W551)",
+          "SCAN(left)",
+          "SCAN(right)",
+          "SCAN(back)",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)",
+          "REUSE(front)",
+          "REUSE(left)",
+          "REUSE(right)",
+          "REUSE(down)",
+          "REVISIT(local)"
+        ],
+        "mark_types": {
+          "W535": "ascent",
+          "W536": "ascent",
+          "W537": "ascent",
+          "W538": "ascent",
+          "W539": "ascent",
+          "W540": "ascent",
+          "W541": "ascent",
+          "W542": "ascent",
+          "W543": "ascent",
+          "W544": "explore",
+          "W545": "explore",
+          "W546": "explore",
+          "W547": "explore",
+          "W548": "explore",
+          "W549": "explore",
+          "W550": "explore",
+          "W551": "explore"
+        }
+      },
+      "request_sha256": "f5c51672315a50acca6ff02484e629e3935ff0c7ba5dfdb935d92ba2bc7c2dbe"
+    },
+    {
+      "iteration": 31,
+      "case": "observation",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "local 实拍 第0轮 left": "d17980252f1f4977dfb3e0d0637e045f41ccdfbaf94397d2f56fb95935845ad9",
+        "上轮实拍 front": "f16e2fff68f0bc1a141b9f1eba84504bd118c0ebdbe5ba6a8ae26f7911edccae",
+        "上轮实拍 left": "883b39f62618520a0a94b592095326cd5d3d120c6a477273e8319f9c66d6f4ec",
+        "上轮实拍 right": "317db1df7567332bed9b0dbc443f913faf2ee30134a6747a81b15f41502758fc",
+        "上轮实拍 down": "c2fbd2106a550fa588e4b565ce8e42bb67a2f6dc5416c5900375c45722d416ae",
+        "当前相机 front": "f252abc4ce60ad1b13ef5d6e8359434dff847f28f668d91f0939b89a60879d2b",
+        "当前相机 left": "09926538176d3e0ee4b1a305e2667f4ea12fac01431d501a42c9f3426b41cf46",
+        "当前相机 right": "40657da28633171f9909d79b57f0570ac062029ec9f58a63e731b096270204a1",
+        "当前相机 down": "f47c533d7d092b9032cca9071c8b6a593445ce860c82881e00742695796e52d4"
+      },
+      "marks": [],
+      "version": "stage1_observation_v1",
+      "input": {
+        "phase": "global",
+        "purpose": "observation",
+        "options": [
+          "CONTINUE",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)",
+          "REUSE(front)",
+          "REUSE(left)",
+          "REUSE(right)",
+          "REUSE(down)",
+          "REVISIT(local)"
+        ]
+      },
+      "request_sha256": "d8e2d7086c0ba47966c878acebc3b413dffd1b19506f3d80668179fb45d336c8"
+    },
+    {
+      "iteration": 32,
+      "case": "joint",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "local 实拍 第0轮 left": "d17980252f1f4977dfb3e0d0637e045f41ccdfbaf94397d2f56fb95935845ad9",
+        "上轮实拍 front": "f252abc4ce60ad1b13ef5d6e8359434dff847f28f668d91f0939b89a60879d2b",
+        "上轮实拍 left": "09926538176d3e0ee4b1a305e2667f4ea12fac01431d501a42c9f3426b41cf46",
+        "上轮实拍 right": "40657da28633171f9909d79b57f0570ac062029ec9f58a63e731b096270204a1",
+        "上轮实拍 down": "f47c533d7d092b9032cca9071c8b6a593445ce860c82881e00742695796e52d4",
+        "当前相机 front": "31b5e88031a5155a8b9ac57a6bf608be7dbcf3e95f3d4489348121582f37083c",
+        "当前相机 left": "ab6d1ddcc6602c9b0553faf3fd15639e1b86ad47f8eb0d7deec1a4fae2ef7dc9",
+        "当前相机 right": "d4ceeba30de86b890d2c18013703f9887aafb150c5b1ea23d197d6832e4f698f",
+        "当前相机 down": "64032907226084f38b57db4beba51489b2c9c4efc4f6b69a1ac60bbf1dfb1ceb"
+      },
+      "marks": [
+        "W552",
+        "W553",
+        "W554",
+        "W555",
+        "W556",
+        "W557",
+        "W558",
+        "W559",
+        "W560",
+        "W561",
+        "W562",
+        "W563",
+        "W564",
+        "W565",
+        "W566",
+        "W567",
+        "W568",
+        "W569"
+      ],
+      "version": "stage1_visual_observation_v1",
+      "input": {
+        "phase": "global",
+        "recent": [
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          },
+          {
+            "action": "move",
+            "direction": null,
+            "status": "unobserved_or_near_obstacle",
+            "translation_commanded": true
+          }
+        ],
+        "options": [
+          "MOVE(W552)",
+          "MOVE(W553)",
+          "MOVE(W554)",
+          "MOVE(W555)",
+          "MOVE(W556)",
+          "MOVE(W557)",
+          "MOVE(W558)",
+          "MOVE(W559)",
+          "MOVE(W560)",
+          "MOVE(W561)",
+          "MOVE(W562)",
+          "MOVE(W563)",
+          "MOVE(W564)",
+          "MOVE(W565)",
+          "MOVE(W566)",
+          "MOVE(W567)",
+          "MOVE(W568)",
+          "MOVE(W569)",
+          "SCAN(left)",
+          "SCAN(right)",
+          "SCAN(back)",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)",
+          "REUSE(front)",
+          "REUSE(left)",
+          "REUSE(right)",
+          "REUSE(down)",
+          "REVISIT(local)"
+        ],
+        "mark_types": {
+          "W552": "ascent",
+          "W553": "ascent",
+          "W554": "ascent",
+          "W555": "ascent",
+          "W556": "ascent",
+          "W557": "ascent",
+          "W558": "ascent",
+          "W559": "ascent",
+          "W560": "ascent",
+          "W561": "explore",
+          "W562": "explore",
+          "W563": "explore",
+          "W564": "explore",
+          "W565": "explore",
+          "W566": "explore",
+          "W567": "explore",
+          "W568": "explore",
+          "W569": "explore"
+        }
+      },
+      "request_sha256": "d4baf09d9846c21d8fb185e030ab9653a9aa197c3f907b66e28047bacb41b01b"
+    },
+    {
+      "iteration": 32,
+      "case": "observation",
+      "images": {
+        "原始参考照片": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+        "local 实拍 第0轮 left": "d17980252f1f4977dfb3e0d0637e045f41ccdfbaf94397d2f56fb95935845ad9",
+        "上轮实拍 front": "f252abc4ce60ad1b13ef5d6e8359434dff847f28f668d91f0939b89a60879d2b",
+        "上轮实拍 left": "09926538176d3e0ee4b1a305e2667f4ea12fac01431d501a42c9f3426b41cf46",
+        "上轮实拍 right": "40657da28633171f9909d79b57f0570ac062029ec9f58a63e731b096270204a1",
+        "上轮实拍 down": "f47c533d7d092b9032cca9071c8b6a593445ce860c82881e00742695796e52d4",
+        "当前相机 front": "4b7c291244b8076f11e6c66368562619b7a455459664205d8c0f7a3052f55c70",
+        "当前相机 left": "a4d610df4dcbfc31c67fee9456f4a8a670a65e8d31024e16553a99869cab1826",
+        "当前相机 right": "e845abe74556cb7066b1ea30122d17986362265f50f13050b18d6d1f8b5d9ded",
+        "当前相机 down": "64032907226084f38b57db4beba51489b2c9c4efc4f6b69a1ac60bbf1dfb1ceb"
+      },
+      "marks": [],
+      "version": "stage1_observation_v1",
+      "input": {
+        "phase": "global",
+        "purpose": "observation",
+        "options": [
+          "CONTINUE",
+          "KEEP(front)",
+          "KEEP(left)",
+          "KEEP(right)",
+          "KEEP(down)",
+          "REUSE(front)",
+          "REUSE(left)",
+          "REUSE(right)",
+          "REUSE(down)",
+          "REVISIT(local)"
+        ]
+      },
+      "request_sha256": "ea905c617edff6044841a59749c4c0e58565868d6fcc97962dcab1efd1a400ec"
+    }
+  ]
+}

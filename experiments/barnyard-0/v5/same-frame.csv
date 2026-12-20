@@ -1,0 +1,7 @@
+﻿iteration,case,choice,historical_choice,request_identical_to_archived_joint,images,request_sha256
+30,joint,MOVE(W528),MOVE(W528),True,10,05fd5c5e6ffab5cbcf0903273da6fa9cd153ec3fca307f5b0b43259a9cb9075b
+30,observation,KEEP(left),MOVE(W528),False,10,8fab1c0662b0977f374631d9870aee0f461309a1d95fd9775f25dc2da69e5323
+31,joint,MOVE(W545),MOVE(W545),True,10,93ed620f2ef3d0a985d5d2c0e52b720e8d58118351d5c9726a26595ec8f5c783
+31,observation,KEEP(left),MOVE(W545),False,10,efedfe8ffc705c0d7ed43515e9c198012c8e903419661865cfb87a5df3e7346d
+32,joint,MOVE(W558),MOVE(W558),True,10,c87d93e7bf896af18512d5677d9d3339190f5e06cc833c28aab48b5c0c04e382
+32,observation,KEEP(left),MOVE(W558),False,10,855cc9533135169fbc6d292dd0e2873f553220a0ef12af7c9f158bb35e7ef976

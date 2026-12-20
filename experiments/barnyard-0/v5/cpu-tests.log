@@ -1,0 +1,149 @@
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+NAVIGATION_STARTED 1
+iteration=0 status=stop_rejected_too_far model_s=0.03
+iteration=1 status=stop model_s=0.00
+iteration=0 status=stop_rejected_too_far model_s=0.00
+iteration=1 status=stop model_s=0.00
+iteration=0 status=stop model_s=0.00
+iteration=0 status=reached model_s=0.03
+iteration=0 status=reached model_s=0.03
+iteration=1 status=stop model_s=0.03
+iteration=0 status=stop_proposed model_s=0.08
+iteration=1 status=stop model_s=0.05
+iteration=0 status=stop_proposed model_s=0.09
+iteration=1 status=reached model_s=0.08
+iteration=2 status=stop_proposed model_s=0.11
+iteration=3 status=stop model_s=0.04
+iteration=0 status=stop_proposed model_s=0.09
+iteration=1 status=stop model_s=0.11
+iteration=0 status=stop_proposed model_s=0.08
+iteration=1 status=stop model_s=0.06
+iteration=0 status=stop_proposed model_s=0.13
+iteration=0 status=stop_proposed model_s=0.09
+iteration=1 status=stop model_s=0.05
+iteration=0 status=stop_proposed model_s=0.07
+iteration=1 status=stop model_s=0.05
+iteration=0 status=reached model_s=0.03
+iteration=1 status=stop_proposed model_s=0.10
+iteration=2 status=stop model_s=0.06
+iteration=0 status=invalid_decision_or_depth model_s=0.00
+iteration=1 status=invalid_decision_or_depth model_s=0.00
+iteration=2 status=invalid_decision_or_depth model_s=0.00
+iteration=3 status=scene_stalled model_s=0.00
+iteration=0 status=recovery_turned model_s=0.06
+iteration=1 status=recovery_turned model_s=0.05
+iteration=2 status=scene_stalled model_s=0.05
+iteration=0 status=stop model_s=0.09
+iteration=0 status=stop_proposed model_s=0.07
+iteration=1 status=stop model_s=0.05
+iteration=0 status=reached model_s=0.10
+iteration=1 status=stop_proposed model_s=0.09
+iteration=2 status=stop model_s=0.04
+iteration=0 status=stop model_s=0.02
+iteration=0 status=stop model_s=0.03
+iteration=0 status=stop_proposed model_s=0.05
+iteration=1 status=stop model_s=0.03
+iteration=0 status=stop_proposed model_s=0.07
+iteration=1 status=stop model_s=0.05
+iteration=0 status=stop_proposed model_s=0.05
+iteration=1 status=stop model_s=0.06
+iteration=0 status=stop_rejected_too_far model_s=0.00
+iteration=1 status=stop_rejected_too_far model_s=0.00
+iteration=2 status=stop_rejected_too_far model_s=0.00
+iteration=0 status=initial_yaw_completed initial_yaw=90
+iteration=1 status=stop_rejected_too_far model_s=0.00
+iteration=2 status=stop_rejected_too_far model_s=0.00
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+iteration=0 status=unobserved_or_near_obstacle model_s=0.01
+iteration=1 status=stop model_s=0.00
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+NAVIGATION_STARTED one
+iteration=0 status=initial_yaw_completed initial_yaw=90
+iteration=1 status=reached model_s=0.00
+iteration=2 status=reached model_s=0.00
+iteration=3 status=invalid_decision_or_depth model_s=0.00
+iteration=4 status=invalid_decision_or_depth model_s=0.00
+iteration=5 status=invalid_decision_or_depth model_s=0.00
+iteration=6 status=invalid_decision_or_depth model_s=0.00
+fatal: not a git repository (or any parent up to mount point /)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+TASK_DEFERRED_MODEL 0
+NAVIGATION_STARTED 1
+iteration=0 status=unobserved_or_near_obstacle model_s=0.00
+iteration=1 status=stop model_s=0.00
+iteration=0 status=blocked model_s=0.00
+iteration=0 status=collision model_s=0.00
+iteration=0 status=unobserved_or_near_obstacle model_s=0.00
+iteration=0 status=unobserved_or_near_obstacle model_s=0.00
+iteration=0 status=reached model_s=0.00
+iteration=0 status=blocked model_s=0.00
+iteration=0 status=invalid_decision_or_depth model_s=0.00
+iteration=1 status=invalid_decision_or_depth model_s=0.00
+iteration=0 status=stop_rejected_too_far model_s=0.00
+iteration=0 status=blocked model_s=0.00
+iteration=1 status=repeated_blocked_direction model_s=0.00
+iteration=2 status=repeated_blocked_direction model_s=0.00
+iteration=0 status=stop_rejected_too_far model_s=0.00
+iteration=0 status=yaw_not_reached model_s=0.00
+iteration=1 status=repeated_blocked_direction model_s=0.00
+iteration=0 status=reached model_s=0.00
+iteration=1 status=reached model_s=0.00
+iteration=0 status=collision model_s=0.00
+iteration=0 status=scan_turned model_s=0.02
+iteration=1 status=invalid_decision_or_depth model_s=0.02
+iteration=2 status=scan_turned model_s=0.09
+iteration=0 status=scan_turned model_s=0.09
+iteration=1 status=unobserved_or_near_obstacle model_s=0.02
+iteration=2 status=scan_turned model_s=0.02
+iteration=0 status=scan_turned model_s=0.02
+iteration=1 status=reached model_s=0.09
+iteration=2 status=scan_turned model_s=0.13
+iteration=0 status=reached model_s=0.09
+iteration=1 status=scan_turned model_s=0.08
+iteration=2 status=aligned model_s=0.05
+iteration=0 status=reached model_s=0.09
+iteration=1 status=scan_turned model_s=0.08
+iteration=2 status=aligned model_s=0.05
+iteration=0 status=aligned model_s=0.03
+iteration=0 status=unobserved_or_near_obstacle model_s=0.03
+iteration=1 status=reached model_s=0.02
+iteration=2 status=unobserved_or_near_obstacle model_s=0.02
+iteration=3 status=reached model_s=0.02
+iteration=4 status=unobserved_or_near_obstacle model_s=0.02
+iteration=5 status=reached model_s=0.02
+iteration=6 status=viewpoint_fallback model_s=0.02
+iteration=0 status=unobserved_or_near_obstacle model_s=0.02
+iteration=1 status=reached model_s=0.02
+iteration=0 status=unobserved_or_near_obstacle model_s=0.02
+iteration=1 status=reached model_s=0.02
+iteration=0 status=reached model_s=0.09
+iteration=1 status=aligned model_s=0.09
+iteration=0 status=scan_turned model_s=0.00
+iteration=0 status=unobserved_or_near_obstacle model_s=0.02
+iteration=1 status=scan_turned model_s=0.09
+iteration=2 status=reached model_s=0.02
+iteration=0 status=unobserved_or_near_obstacle model_s=0.02
+iteration=1 status=unobserved_or_near_obstacle model_s=0.02
+iteration=0 status=scan_turned model_s=0.08
+iteration=1 status=reached model_s=0.03
+iteration=2 status=aligned model_s=0.00
+iteration=0 status=scan_turned model_s=0.07
+iteration=1 status=reached model_s=0.02
+iteration=2 status=aligned model_s=0.00
+iteration=0 status=scan_turned model_s=0.02
+iteration=0 status=unobserved_or_near_obstacle model_s=0.09
+iteration=1 status=unobserved_or_near_obstacle model_s=0.07
+iteration=0 status=unobserved_or_near_obstacle model_s=0.09
+iteration=1 status=unobserved_or_near_obstacle model_s=0.07
+iteration=0 status=scan_turned model_s=0.07
+----------------------------------------------------------------------
+Ran 329 tests in 26.981s
+
+OK

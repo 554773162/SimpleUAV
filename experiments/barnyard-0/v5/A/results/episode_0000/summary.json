@@ -1,0 +1,54 @@
+{
+  "status": "decision_limit",
+  "decisions": 40,
+  "start_position_ned_m": [
+    -282.74609375,
+    -107.54151916503906,
+    -9.964446067810059
+  ],
+  "position_ned_m": [
+    -274.0974426269531,
+    -179.47032165527344,
+    -5.129166603088379
+  ],
+  "travel_m": 97.58372261186766,
+  "elapsed_s": 679.136778975022,
+  "variant": "stage1",
+  "image_goal_version": "stage1_v1_then_observe_search_v1",
+  "stage1_phase": "global",
+  "split_observation": false,
+  "scale_motion": false,
+  "stage1_requests": 42,
+  "representatives": {
+    "local": {
+      "iteration": 0,
+      "camera": "left"
+    }
+  },
+  "alignment": null,
+  "mapped_frames": 0,
+  "stage1_search": "v1_then_observe",
+  "stage1_handoffs": 1,
+  "alignment_fallback": false,
+  "best_shared": null,
+  "mapping_backend": "none",
+  "transports": {
+    "stage1": "json_schema"
+  },
+  "appearance": "none",
+  "episode_id": "0",
+  "metric_protocol": "uavon_stage1_viewpoint_v1",
+  "tool_mode": "json_schema",
+  "collision_detection_protocol": "airsim_dedicated_collision_latched_v1",
+  "spawn_collision_policy": "terminal_collision_v1",
+  "collision": {
+    "protocol": "airsim_dedicated_collision_latched_v1",
+    "has_collided": false,
+    "spawn_collision": false,
+    "collision_phase": null,
+    "time_stamp": null,
+    "object_name": null
+  },
+  "spawn_collision": false,
+  "collision_phase": null
+}

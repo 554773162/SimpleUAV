@@ -1,0 +1,16 @@
+{
+  "variant": "stage1",
+  "mapping_backend": "none",
+  "transports": {
+    "stage1": "json_schema"
+  },
+  "appearance": "none",
+  "stage1_search": "v1_then_observe",
+  "split_observation": false,
+  "scale_motion": true,
+  "metric_protocol": "uavon_stage1_viewpoint_v1",
+  "official_comparable": false,
+  "total_finished": 1,
+  "collisions": 0,
+  "declared_alignments": 0
+}

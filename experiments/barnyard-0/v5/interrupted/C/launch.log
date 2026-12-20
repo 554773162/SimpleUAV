@@ -1,0 +1,57 @@
+available model ('http://127.0.0.1:18831', {'port': 18831, 'busy': 19, 'waiting': 0, 'maxseq': 32, 'available': 49725})
+2026-12-20T13:40:51.471+00:00 boot 39997 1 3209717
+2026-12-20T13:41:00.475+00:00 ready 39997
+2026-12-20T13:41:35.420+00:00 18831 {
+  "action": "explore",
+  "scene_shared": false,
+  "view": "front",
+  "prefer_current": false,
+  "waypoint_id": "W2",
+  "reason": "当前视角为高空俯瞰，参考图显示的是地面视角的谷仓。W2 标记位于参考图中谷仓的正上方，是探索该地标并寻找匹配视角的最佳起点。"
+} 22.391
+127.0.0.1 - - [20/Dec/2026 13:41:35] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:39.434+00:00 18831 {"choice": "KEEP(left)"} 3.997
+127.0.0.1 - - [20/Dec/2026 13:41:39] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:41:44.159+00:00 18831 {
+  "choice": "MOVE(W14)"
+} 4.547
+127.0.0.1 - - [20/Dec/2026 13:41:44] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:42:15.613+00:00 18831 {
+  "choice": "MOVE(W30)"
+} 2.83
+127.0.0.1 - - [20/Dec/2026 13:42:15] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:42:43.082+00:00 18831 {"choice": "MOVE(W47)"} 2.467
+127.0.0.1 - - [20/Dec/2026 13:42:43] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:43:13.846+00:00 18831 {
+  "choice": "MOVE(W64)"
+} 6.886
+127.0.0.1 - - [20/Dec/2026 13:43:13] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:43:44.814+00:00 18831 {
+  "choice": "MOVE(W80)"
+} 6.952
+127.0.0.1 - - [20/Dec/2026 13:43:44] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:43:54.441+00:00 18831 {"choice": "MOVE(W98)"} 2.221
+127.0.0.1 - - [20/Dec/2026 13:43:54] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:44:26.715+00:00 18831 {"choice": "MOVE(W115)"} 6.143
+127.0.0.1 - - [20/Dec/2026 13:44:26] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:45:05.602+00:00 18831 {
+  "choice": "MOVE(W123)"
+} 7.008
+127.0.0.1 - - [20/Dec/2026 13:45:05] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:45:45.014+00:00 18831 {
+  "choice": "MOVE(W131)"
+} 7.773
+127.0.0.1 - - [20/Dec/2026 13:45:45] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:46:20.038+00:00 18831 {
+  "choice": "MOVE(W139)"
+} 3.038
+127.0.0.1 - - [20/Dec/2026 13:46:20] "POST /v1/chat/completions HTTP/1.1" 200 -
+2026-12-20T13:46:55.306+00:00 runner exit 1
+Traceback (most recent call last):
+  File "$RUN_ROOT/launch.py", line 127, in <module>
+    if __name__=='__main__':run()
+                            ^^^^^
+  File "$RUN_ROOT/launch.py", line 119, in run
+    if result:raise RuntimeError('see run.log')
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: see run.log

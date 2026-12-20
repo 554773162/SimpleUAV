@@ -1,0 +1,54 @@
+{
+  "mode": "D",
+  "search": "v1_then_observe",
+  "split_observation": true,
+  "scale_motion": true,
+  "elapsed_s": 60.449883249006234,
+  "status": "aligned",
+  "rounds": 2,
+  "calls": 6,
+  "stages": {
+    "local": 1,
+    "handoff": 1,
+    "global": 1,
+    "orbit": 2,
+    "review": 1
+  },
+  "moves": {
+    "parallax": 1,
+    "align": 1
+  },
+  "outcomes": {
+    "unobserved_or_near_obstacle": 1,
+    "aligned": 1
+  },
+  "min_trace": 56.477855690708175,
+  "closest_step": 0,
+  "start": 56.480787415718254,
+  "end": 61.82197281391219,
+  "path": 5.533618825334826,
+  "reference_hash": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+  "valid_payloads": 6,
+  "collision": false,
+  "aligned": {
+    "iteration": 1,
+    "camera": "right"
+  },
+  "transport_s": 37.788000000000004,
+  "tokens": 11312,
+  "reps": {
+    "local": {
+      "iteration": 0,
+      "camera": "left"
+    },
+    "global": {
+      "iteration": 0,
+      "camera": "left"
+    },
+    "orbit": {
+      "iteration": 1,
+      "camera": "left"
+    }
+  },
+  "blocked_zero": 0
+}

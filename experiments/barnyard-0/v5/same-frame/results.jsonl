@@ -1,0 +1,6 @@
+{"iteration": 30, "case": "joint", "response": {"choice": "MOVE(W528)"}}
+{"iteration": 30, "case": "observation", "response": {"choice": "KEEP(left)"}}
+{"iteration": 31, "case": "joint", "response": {"choice": "MOVE(W545)"}}
+{"iteration": 31, "case": "observation", "response": {"choice": "KEEP(left)"}}
+{"iteration": 32, "case": "joint", "response": {"choice": "MOVE(W558)"}}
+{"iteration": 32, "case": "observation", "response": {"choice": "KEEP(left)"}}

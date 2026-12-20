@@ -1,0 +1,18 @@
+iteration=0 status=unobserved_or_near_obstacle model_s=30.23
+iteration=1 status=aligned model_s=7.74
+{
+  "variant": "stage1",
+  "mapping_backend": "none",
+  "transports": {
+    "stage1": "json_schema"
+  },
+  "appearance": "none",
+  "stage1_search": "v1_then_observe",
+  "split_observation": true,
+  "scale_motion": true,
+  "metric_protocol": "uavon_stage1_viewpoint_v1",
+  "official_comparable": false,
+  "total_finished": 1,
+  "collisions": 0,
+  "declared_alignments": 1
+}

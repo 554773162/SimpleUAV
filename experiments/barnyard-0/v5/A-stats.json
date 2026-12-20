@@ -1,0 +1,42 @@
+{
+  "mode": "A",
+  "search": "v1_then_observe",
+  "split_observation": false,
+  "scale_motion": false,
+  "elapsed_s": 679.136778975022,
+  "status": "decision_limit",
+  "rounds": 40,
+  "calls": 42,
+  "stages": {
+    "local": 1,
+    "handoff": 1,
+    "global": 40
+  },
+  "moves": {
+    "explore": 20,
+    "ascent": 18,
+    "backtrack": 2
+  },
+  "outcomes": {
+    "unobserved_or_near_obstacle": 39,
+    "reached": 1
+  },
+  "min_trace": 56.47650758300134,
+  "closest_step": 0,
+  "start": 56.47995907997657,
+  "end": 115.73994644569055,
+  "path": 97.58372261186766,
+  "reference_hash": "ed2a5b72243b9382d1b3496c7fb4f698a6d4df0e34e12f76d88c34938882ca44",
+  "valid_payloads": 42,
+  "collision": false,
+  "aligned": null,
+  "transport_s": 196.315,
+  "tokens": 133350,
+  "reps": {
+    "local": {
+      "iteration": 0,
+      "camera": "left"
+    }
+  },
+  "blocked_zero": 3
+}
