@@ -1,5 +1,6 @@
 """持续调查的请求、真实航点生成、预算、反馈及完整导航交接。仅替换 HTTP 和仿真。"""
 import json
+import math
 from pathlib import Path
 from io import BytesIO
 
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from lightning_vln.adapters.uavon import image_goal
 from lightning_vln.core.agent import Limits
 from lightning_vln.core.image_goal.agent import run_image_goal
+from lightning_vln.core.image_goal.investigation import InvestigationPolicy, ObservationDecision
 from lightning_vln.core.image_goal.marks import render_marks
 from lightning_vln.core.image_goal.observation_goals import Frame, Support, construct
 from lightning_vln.core.image_goal.stage1 import run_stage1
@@ -176,7 +178,7 @@ class InvestigationTests(unittest.TestCase):
         self.assertIsNone(selected[-1]['source'])
         self.assertEqual(len(self.calls), 8)
 
-    def test_depth_protection_cancels_followup(self):
+    def test_depth_protection_before_translation_cancels_followup(self):
         self.world.blocked = True
         self.play([report(), pick('expand', 2), report('continue', camera=None), pick('scan')], 2)
         feedback, = self.calls[2][0]['execution']
@@ -184,6 +186,74 @@ class InvestigationTests(unittest.TestCase):
         self.assertFalse(feedback['turn_pending'])
         self.assertNotEqual(feedback['status'], 'reached')
         self.assertEqual(feedback['delta_ned_m'], [0., 0., 0.])
+
+    def test_partial_move_turns_once_from_actual_position_and_keeps_depth_stop(self):
+        # 让真实短段控制器先平移，再让控制帧丢失深度。侧移使计划终点与实到位置的回看角不同。
+        advance = self.world.advance
+
+        def interrupt(velocity, seconds):
+            advance(velocity, seconds)
+            if move.call_count == 4:
+                self.world.blocked = True
+
+        with (patch.object(self.world, 'advance', side_effect=interrupt) as move,
+              patch('lightning_vln.core.image_goal.investigation.construct', wraps=construct) as goals):
+            summary = self.play([report(), pick('change_view', 2), report('resolved', align='front'), ALIGN], 3)
+        self.assertEqual(move.call_count, 4)
+        self.assertEqual(summary['stage1_requests'], 4)
+        self.assertFalse(summary['arrival_turn_pending'])
+        steps = logs(self.root / 'decisions.jsonl')
+        self.assertEqual([s['decision']['action'] for s in steps], ['move', 'scan', 'align'])
+        first, turn, _ = steps
+        self.assertEqual(first['execution']['status'], 'unobserved_or_near_obstacle')
+        self.assertAlmostEqual(first['execution']['displacement_m'], .8)
+        self.assertIsNone(turn['decision']['xyz'])
+        self.assertEqual(turn['execution']['travel_m'], 0.)
+        state = self.calls[2][0]
+        self.assertEqual([e['status'] for e in state['execution']], ['unobserved_or_near_obstacle', 'scan_turned'])
+        self.assertTrue(state['execution'][0]['turn_pending'])
+        self.assertTrue(goals.call_args.kwargs['interrupted'])
+        north, east, _ = state['active']['source']['surface_ned_m']
+        x, y, _ = first['execution']['position_ned_m']
+        expected = math.degrees(math.atan2(east-y, north-x))
+        self.assertAlmostEqual(turn['decision']['arrival_yaw_deg'], expected, delta=.01)
+        self.assertNotAlmostEqual(turn['decision']['arrival_yaw_deg'], first['decision']['arrival_yaw_deg'])
+
+    def test_only_preselected_lookback_after_commanded_depth_limited_motion(self):
+        obs = self.world.observe()
+        limits = Limits(decisions=2, arrival=.75)
+        for status, commands, distance, actions, purpose, pending in (
+            ('blocked', 4, .8, 2, 'expand', True),
+            ('blocked', 0, .8, 2, 'expand', False),  # 偏航或制动漂移
+            ('blocked', 4, .75, 2, 'expand', False),
+            ('blocked', 4, .8, 1, 'expand', False),
+            ('blocked', 4, .8, 2, 'revisit', False),
+            ('motion_timeout', 4, .8, 2, 'expand', False),
+            ('collision', 4, .8, 2, 'expand', False),
+            ('yaw_not_reached', 0, .8, 2, 'expand', False),
+        ):
+            with self.subTest(status=status, commands=commands, distance=distance, actions=actions, purpose=purpose):
+                policy = InvestigationPolicy(None, self.ref, self.root, limits)
+                policy.step = 0
+                decision = ObservationDecision('move', 'investigation', xyz=[0., 6., -5.], actions=actions,
+                                               purpose=purpose, arrival_yaw_deg=-90.)
+                result = dict(status=status, control_commands=commands, travel_m=6.,
+                              position_ned_m=[0., distance, -5.])
+                with patch('lightning_vln.core.image_goal.stage1.flight', return_value=result):
+                    policy.execute(self.world, obs, decision, limits, None, None)
+                self.assertEqual(policy.pending is not None, pending)
+                self.assertEqual(policy.executions[-1]['status'], status)
+
+    def test_last_round_partial_move_cannot_reserve_another_round(self):
+        def last_move(state):
+            self.assertTrue(all(row['actions'] == 1 for row in state['options'].values()))
+            return pick('expand')(state)
+
+        result = dict(status='blocked', control_commands=4, travel_m=.8, position_ned_m=[0., .8, -5.])
+        with patch('lightning_vln.core.image_goal.stage1.flight', return_value=result):
+            summary = self.play([report(), last_move], 1)
+        self.assertFalse(summary['arrival_turn_pending'])
+        self.assertEqual(summary['status'], 'decision_limit')
 
     def test_stale_choice_rejected_with_no_extra_request(self):
         self.play([report(), ALIGN], 1)

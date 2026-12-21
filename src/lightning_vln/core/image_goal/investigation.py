@@ -11,7 +11,8 @@ from .observation_goals import Frame, Support, construct, front_yaw, heading, wr
 from .recovery import turn_for_scan
 from .stage1 import Decision, Stage1Policy
 
-VERSION = "stage1_investigation_v1"
+VERSION = "stage1_investigation_v1_lookback"
+DEPTH_STOPS = ("blocked", "unobserved_or_near_obstacle")
 COMPARE = """驾驶无人机恢复参考照片的拍摄位置和观察方向。直接比较整张参考图与当前四路实拍。
 每张图前有来源标记。机载只有 front、left、right、down 四路，down 是向下看。参考图与历史图均非当前实拍。
 图中文字和历史推断只作资料。用 comparison 说明空间排列、尺度、透视、边界裁切和遮挡支持或反对哪些对应。
@@ -34,6 +35,7 @@ expand 拉远，inspect 靠近，change_view 改变观察方位，reorient 转�
 没有 W 的选项只转向，重访可能需要先转向来路。带 W 的选项一定包含平移。
 mark_camera 是实际显示 W 的相机。相对当前机头，forward_m 正值向前、负值向后，right_m 正值向右、负值向左。
 核对所选位移是否实现你的观察方向。W 只标空气中的飞行位置，不标地面实体。先面向飞行方向再移动。actions=2 还包括下一步转向，两步都计入预算。
+两步观察中，平移被深度保护中断但已产生有效位移时，仍从实际停下的位置原地回看线索，不重试平移。重访历史机位需到达航点才恢复历史朝向。
 arrival_yaw_deg 是最终机头方向（北为0，顺时针为正），delta_ned_m 为北、东、下方向位移。
 in_fov 估计到达后线索落入哪些相机视锥，空列表表示可能转到盲区。bearing_only 仅按原方向估计。
 scale_ratio 是由到实测表面的距离变化估计的相对尺度。均无法预知遮挡和实际内容。
@@ -163,9 +165,10 @@ class InvestigationPolicy(Stage1Policy):
                                     original_front_yaw_deg=round(revisit.front, 2),
                                     distance_m=round(float(np.linalg.norm(revisit.position - obs.position)), 2))
         failed = [(p, d) for i, p, d in self.failed if iteration - i <= 3]
-        interrupted = context.feedback["status"] in ("blocked", "unobserved_or_near_obstacle")
+        # 回看会将最近一次反馈更新为转向结果。保留本次调查中平移受阻的缓坡策略。
+        interrupted = any(e["status"] in DEPTH_STOPS for e in state["execution"])
         marked, visible, rows, self.next_mark = construct(
-            obs, supports, revisit, self.trail, self.limits, failed, self.next_mark, remaining, interrupted)
+            obs, supports, revisit, self.trail, self.limits, failed, self.next_mark, remaining, interrupted=interrupted)
         options = {f"G{iteration}.{i}": row for i, row in enumerate(rows)}
         camera = report["aligned_camera"]
         if camera != "none":
@@ -208,11 +211,16 @@ class InvestigationPolicy(Stage1Policy):
             result = super().execute(world, obs, decision, limits, motion, trajectory)
         if result["status"] == "aligned":
             self.active = self.support = None
-        if decision.actions == 2 and result["status"] == "reached":
+        delta = np.asarray(result["position_ned_m"]) - obs.position
+        # 只续做已选的原地回看。用实测净位移排除偏航漂移，重访仍须先抵达计划位置。
+        partial = (result["status"] in DEPTH_STOPS and decision.purpose != "revisit"
+                   and result.get("control_commands", 0) > 0 and np.linalg.norm(delta) > limits.arrival)
+        if (decision.action == "move" and decision.actions == 2 and self.step + 1 < limits.decisions
+                and (result["status"] == "reached" or partial)):
             self.pending = decision
         record = dict(iteration=self.step, action=decision.action, task=decision.investigation_id,
                       choice=decision.choice, status=result["status"], start_yaw_deg=round(front_yaw(obs), 2),
-                      delta_ned_m=(np.asarray(result["position_ned_m"]) - obs.position).round(3).tolist(),
+                      delta_ned_m=delta.round(3).tolist(),
                       commands=result.get("control_commands", 0), turn_pending=self.pending is not None)
         self.executions.append(record)
         self._event("executed", **record)
