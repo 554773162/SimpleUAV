@@ -46,6 +46,7 @@ def fields(values) -> dict:
 
 class AirSimWorld:
     dedicated_collision = True
+    lossless_rgb = False
 
     def __init__(self, host: str = "127.0.0.1", port: int = 30100,
                  vehicle: str = "Drone_1", rpc_timeout: float = 10):
@@ -337,8 +338,11 @@ class AirSimWorld:
                 rgb_depth_deltas.append(delta_ns / 1_000_000)
                 buffer = BytesIO()
                 # AirSim 未压缩回读是 BGR，PNG 解码后才是 RGB。
-                Image.frombytes("RGB", (rgb["width"], rgb["height"]), rgb["image_data_uint8"], "raw", "BGR").save(
-                    buffer, "JPEG", quality=85)
+                image = Image.frombytes("RGB", (rgb["width"], rgb["height"]), rgb["image_data_uint8"], "raw", "BGR")
+                if self.lossless_rgb:
+                    image.save(buffer, "PNG")
+                else:
+                    image.save(buffer, "JPEG", quality=85)
                 encoded = buffer.getvalue()
             meters = np.asarray(depth["image_data_float"], dtype=np.float32).reshape(depth["height"], depth["width"])
             views[name] = View(encoded, meters, xyz(depth["camera_position"]), qd,
