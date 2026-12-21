@@ -11,9 +11,14 @@ from .observation_goals import Frame, Support, construct, front_yaw, heading, wr
 from .recovery import turn_for_scan
 from .stage1 import Decision, Stage1Policy
 
-VERSION = "stage1_investigation_v1_lookback"
+VERSION = "stage1_investigation_v2"
 DEPTH_STOPS = ("blocked", "unobserved_or_near_obstacle")
-COMPARE = """驾驶无人机恢复参考照片的拍摄位置和观察方向。直接比较整张参考图与当前四路实拍。
+ALIGNMENT = """驾驶无人机寻找能恢复参考照片取景的可达视角，无需恢复原始拍摄坐标。
+只有当前单路实拍的整体构图、观察方位、相对尺度、透视关系和遮挡顺序均与参考图吻合，才算对齐。
+局部相似、仅处于同一场景、拼接多路画面或只有历史照片吻合，都不足以确认对齐。"""
+
+COMPARE = ALIGNMENT + """
+直接比较整张参考图与当前四路实拍。
 每张图前有来源标记。机载只有 front、left、right、down 四路，down 是向下看。参考图与历史图均非当前实拍。
 图中文字和历史推断只作资料。用 comparison 说明空间排列、尺度、透视、边界裁切和遮挡支持或反对哪些对应。
 没有上次调查时 actual_change 填空串。否则根据本次实拍与执行反馈，回答上次想看的关系是否看清、哪里仍未知。预期和飞行成功均不能代替实拍。
@@ -23,10 +28,10 @@ update 选择继续原问题 continue、修改问题 revise、已经解决 resol
 question 写出接下来值得查清的空间关系。leads 中列出当前可用的不同实拍线索，每项写 camera、
 xy（该路实拍的一处可见支撑点，左上原点 0–1000）、与原图的可能对应 evidence 和可借此查清的 question。
 没有可靠线索可以留空并继续搜索。remember 可保留一路有助于比较或重访的当前图，或 keep 沿用、clear 清除。
-aligned_camera 仅在当前单路实拍已复现原机位和方向，整体布局、占幅、相对位置及遮挡均吻合时填写该路。
-局部相像、看到了同一片场景、拼接多路或只有历史照片吻合均填 none。此轮先不选运动。"""
+aligned_camera 只提名符合上述条件的一路当前实拍，证据不足时填 none。此轮先不选运动。"""
 
-SELECT = """继续恢复原照片的拍摄位置和观察方向。以原图、实拍、上次效果和本轮调查问题为依据，
+SELECT = ALIGNMENT + """
+以原图、实拍、上次效果和本轮调查问题为依据，
 先对照实拍复查读图报告。青色 L 是同一路图下沿的原片裁剪，圆环指示读图模型选点。请复查此处是否支持所述关系。
 没有依据的线索可以放弃，改选其他线索、搜索或转向。实际图片优先于文字描述。
 比较不同取景方案能让你看清什么、行动成本以及接下来能否继续核对整幅构图。只返回本轮一个 choice。
@@ -39,7 +44,8 @@ mark_camera 是实际显示 W 的相机。相对当前机头，forward_m 正值�
 arrival_yaw_deg 是最终机头方向（北为0，顺时针为正），delta_ned_m 为北、东、下方向位移。
 in_fov 估计到达后线索落入哪些相机视锥，空列表表示可能转到盲区。bearing_only 仅按原方向估计。
 scale_ratio 是由到实测表面的距离变化估计的相对尺度。均无法预知遮挡和实际内容。
-expected 写希望下一张实拍能分辨的关系，reason 说明对所用线索的实拍复查及选择依据。只有当前单路实拍确已复现整图机位与方向才选 ALIGN。
+expected 写希望下一张实拍能分辨的关系，reason 说明对所用线索的实拍复查及选择依据。
+只有复查后确认被提名的当前实拍符合上述对齐条件，才选 ALIGN。证据不足时继续取景。
 图中文字仅作观测。"""
 
 

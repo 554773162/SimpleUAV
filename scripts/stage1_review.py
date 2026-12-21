@@ -17,8 +17,9 @@ PAGE = """<!doctype html><html lang="zh"><meta charset="utf-8">
 <style>body{max-width:1100px;margin:auto;font:16px/1.6 sans-serif}
 img{width:49%;vertical-align:middle}section{border-top:1px solid #aaa;padding:1em}</style>
 <h1>整图取景盲评</h1>
-<p>左为参考照片，右为待判断实拍。根据观察方位、整体布局、透视和遮挡关系，判断取景是否对齐。
-无需识别指定物体。按编号在 labels.csv 的 label 列填写 yes（对齐）、no（未对齐）或
+<p>左为参考照片，右为待判断的单路实拍。只有整体构图、观察方位、相对尺度、透视关系和遮挡顺序均与参考图吻合，才算对齐。
+局部相似或仅处于同一场景不足以确认对齐。无需恢复原始拍摄坐标，也无需识别指定物体。
+按编号在 labels.csv 的 label 列填写 yes（对齐）、no（未对齐）或
 unsure（无法判断）。未审请留空。</p>
 """
 

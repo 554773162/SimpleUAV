@@ -42,7 +42,7 @@
     "lightning_vln/core/image_goal/execution.py": "f9fa21ebd5138aa6d079cb648911f919aba12312a46bc01c0c6dea4f7bf21f5d",
     "lightning_vln/core/image_goal/framing.py": "3e0123375db1ee4531601b7aa033638a2a28ee765d44bbbd505392e192e4bd3b",
     "lightning_vln/core/image_goal/functions.py": "30e4ced7066ce97468e59419679a561bcdde5e9692f9b2e72338d82cfc0842b9",
-    "lightning_vln/core/image_goal/investigation.py": "843a2112504e16bb2fc10b369a541c8102310fa348477bb48be6b8a46fff0b70",
+    "lightning_vln/core/image_goal/investigation.py": "23c996c66823e5e393731c041e212eb7275a69ea06e9509bad8c7702af74b5d5",
     "lightning_vln/core/image_goal/mapping.py": "86eafb192db51b45f40941a81dd665813c0c14977b8856817d914db40f7227ef",
     "lightning_vln/core/image_goal/marks.py": "0aca3c1eaed19b80f584309dd383150b36e1bcf9657ea81148b113372ed3f8d3",
     "lightning_vln/core/image_goal/observation_goals.py": "7ff2dd23ec7635331e60596b2939f563dcd4728e23a69f33419e9a9a6ba1caa9",

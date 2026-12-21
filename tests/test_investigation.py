@@ -19,7 +19,7 @@ from lightning_vln.core.image_goal.stage1 import run_stage1
 from lightning_vln.core.vlm import VLM
 from portable_experiments import core, image_goal as launcher
 from stage1_replay import replay
-from stage1_review import _alignment_options
+from stage1_review import PAGE, _alignment_options
 from test_image_replay import StationaryWorld
 from test_stage1_policy import World
 
@@ -55,12 +55,14 @@ class InvestigationTests(unittest.TestCase):
         self.world = World()
         self.ref = self.world.frames['front'][0]
         self.calls = []
+        self.prompts = []
 
     def http(self, *plan):
         replies = iter(plan)
 
         def answer(request):
             body = json.loads(request.data)
+            self.prompts.append(body['messages'][0]['content'])
             content = body['messages'][1]['content']
             state = json.loads(content[0]['text'])
             self.assertNotIn('private-episode', str(body))
@@ -262,6 +264,19 @@ class InvestigationTests(unittest.TestCase):
         self.assertIsNone(row['decision'])
         self.assertEqual(row['execution']['status'], 'invalid_decision_or_depth')
         self.assertNotIn('ALIGN(front)', self.calls[1][0]['options'])
+
+    def test_same_framing_criterion_for_nomination_confirmation_and_blind_review(self):
+        summary = self.play([report(camera=None, align='front'), pick('scan')], 1)
+        self.assertIn('ALIGN(front)', self.calls[1][0]['options'])
+        self.assertIsNone(summary['alignment'])  # 复核可以拒绝本轮提名
+        self.assertEqual(len(self.prompts), 2)
+        for prompt in [*self.prompts, PAGE]:
+            for term in ('单路实拍', '整体构图', '观察方位', '相对尺度', '透视关系', '遮挡顺序', '无需恢复原始拍摄坐标'):
+                self.assertIn(term, prompt)
+            self.assertNotIn('复现原机位', prompt)
+        self.assertEqual(summary['image_goal_version'], 'stage1_investigation_v2')
+        for entry in logs(self.root / 'model.jsonl'):
+            self.assertEqual(entry['prompt_version'], summary['image_goal_version'])
 
     def test_empty_search_and_revisit(self):
         def straight(state):
