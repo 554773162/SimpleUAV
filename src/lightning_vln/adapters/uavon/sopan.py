@@ -21,7 +21,7 @@ COUNTS = dict(Barnyard_test=94, BrushifyUrban_test=60, CabinLake_test=51,
 
 
 def public_target(task):
-    fields = dict(name=task["true_name"], size=task["size"], description=task["description"])
+    fields = dict(name=task["true_name"], size=task.get("size"), description=task["description"])
     if not all(isinstance(fields[k], str) and fields[k].strip() for k in ("name", "description")):
         raise ValueError("Missing public target name or description")
     return fields
@@ -54,7 +54,7 @@ def tasks(valset: Path, subset: str):
             yield rows[scene][i]
 
 
-def score(task, status, points):
+def score(task, status, points, *, threshold=20.):
     """All actual samples, strict OSR boundary, and zero path convention (§9.1)."""
     p = np.asarray(points, dtype=float)
     g = np.asarray(task["pose"], dtype=float)
@@ -64,15 +64,17 @@ def score(task, status, points):
            for a in (p, g)):
         raise ValueError("Measured trajectory and targets must be nonempty finite N x 3")
     length = float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
-    shortest = float(task["info"]["geodesic_distance"])
-    if not math.isfinite(shortest) or shortest <= 0:
+    shortest = task.get("info", {}).get("geodesic_distance")
+    if shortest is None and threshold == 20.:
+        raise ValueError("Original language evaluation requires the released geodesic distance")
+    if shortest is not None and (not math.isfinite(shortest) or shortest <= 0):
         raise ValueError("Missing original geodesic distance")
     distances = np.linalg.norm(p[:, None, :] - g[None, :, :], axis=2).min(axis=1)
-    success = status == "stop" and float(distances[-1]) <= 20.
+    success = status == "stop" and float(distances[-1]) <= threshold
     return dict(status=status, success=success,
-                oracle_success=status != "collision" and float(distances.min()) < 20.,
+                oracle_success=status != "collision" and float(distances.min()) < threshold,
                 ne_m=float(distances[-1]), path_length_m=length,
-                spl=shortest/max(length, shortest) if length and success else 0.)
+                spl=None if shortest is None else (shortest/max(length, shortest) if length and success else 0.))
 
 
 def replay(episode: Path, limit=None):
@@ -137,16 +139,20 @@ def fly(world, policy, stream):
 
 
 def run_episode(task, world, encoder, masker, vlm, output: Path, extent_m=0.):
-    start = task["start_pose"]
     policy = Policy(public_target(task), encoder, masker, vlm, sopan_motion, public_extent_m=extent_m)
+    return execute_episode(task, world, policy, output, threshold=20.)
+
+
+def execute_episode(task, world, policy, output, *, threshold):
+    start = task["start_pose"]
     output.mkdir(parents=True, exist_ok=False)
     world.lossless_rgb = True
     world.prepare(start["start_position"], start["start_quaternionr"])
     with (output / "trace.jsonl").open("x") as stream:
         status, actions, points = fly(world, policy, stream)
     # No ground-truth lookup until the episode has terminated.
-    result = dict(scene=task["map_name"], episode_id=int(task["episode_id"]), size=task["size"],
-                  actions=actions, collision=world.collision_record(), **score(task, status, points))
+    result = dict(scene=task["map_name"], episode_id=int(task["episode_id"]), size=task.get("size"),
+                  actions=actions, collision=world.collision_record(), **score(task, status, points, threshold=threshold))
     (output/"positions.json").write_text(json.dumps(points, allow_nan=False))
     (output/"result.json").write_text(json.dumps(result, ensure_ascii=False, allow_nan=False))
     return result

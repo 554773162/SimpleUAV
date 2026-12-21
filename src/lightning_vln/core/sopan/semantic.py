@@ -48,9 +48,16 @@ class RadioEncoder:
         ).eval().requires_grad_(False).to(device)
 
     def images(self, obs: Observation) -> dict[str, np.ndarray]:
+        batch = self._dense([v.rgb for v in obs.views.values()])
+        return dict(zip(obs.views, batch, strict=True))
+
+    def reference_features(self, rgb: bytes) -> np.ndarray:
+        return self._dense([rgb])[0]
+
+    def _dense(self, images: list[bytes]) -> np.ndarray:
         frames = []
-        for view in obs.views.values():
-            with Image.open(BytesIO(view.rgb)) as image:
+        for rgb in images:
+            with Image.open(BytesIO(rgb)) as image:
                 resized = image.convert("RGB").resize((512, 512), Image.Resampling.BICUBIC)
                 frames.append(np.asarray(resized))
         with self.torch.inference_mode():
@@ -59,7 +66,7 @@ class RadioEncoder:
             if dense.ndim != 3 or tuple(dense.shape[:2]) != (len(frames), _GRID**2):
                 raise ValueError(f"Expected 32x32 SigLIP2 tokens per view, got {dense.shape}")
             grid = dense.float().cpu().numpy().reshape(len(frames), _GRID, _GRID, -1)
-        return dict(zip(obs.views, grid, strict=True))
+        return grid
 
     def texts(self, queries: list[str]) -> np.ndarray:
         with self.torch.inference_mode():

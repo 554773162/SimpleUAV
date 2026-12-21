@@ -360,7 +360,10 @@ class Qwen:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
-        data = request_json(Request(self.url, _dump(body).encode(), headers), timeout)
+        return self._send(Request(self.url, _dump(body).encode(), headers), timeout)
+
+    def _send(self, request, timeout):
+        data = request_json(request, timeout)
         return data["choices"][0]["message"]["content"]
 
     @staticmethod

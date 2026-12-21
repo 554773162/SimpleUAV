@@ -15,14 +15,19 @@ class Policy:
             raise ValueError("SOPAN requires only the three public target fields")
         self.target = dict(target)
         self.vlm, self.encoder, self.motion = vlm, encoder, motion
-        self.queries = [target["name"] + " " + target["description"], *ENVIRONMENT_QUERIES]
-        self.embeddings = encoder.texts(self.queries)
-        self.objects = Objects(masker, public_extent_m)
+        self.queries, self.embeddings = self._queries()
+        self.objects = Objects(masker, public_extent_m, arrival_m=self.arrival_m)
         self.search, self.frontier = Search(), Frontier()
         self.frames = {}
         self.previous = None
         self.pending = None
         self.grid = self.map = None
+
+    arrival_m = 18.
+
+    def _queries(self):
+        queries = [self.target["name"] + " " + self.target["description"], *ENVIRONMENT_QUERIES]
+        return queries, self.encoder.texts(queries)
 
     def decide(self, obs):
         if self.pending is not None:

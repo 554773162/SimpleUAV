@@ -185,6 +185,7 @@ class Track:
     unobserved: tuple[str, ...] = ()
     actions: int = 0
     cooldown_until: int = 0
+    arrival_m: float = 18.
 
     @property
     def confirmed(self):
@@ -200,7 +201,7 @@ class Track:
         return self.confirmed and not self.measured.issues and not self.position_conflict
 
     def arrival_deficit(self, point):
-        return max(0., dist(point, self.measured.support.center) + self.measured.margin + _BODY - 18)
+        return max(0., dist(point, self.measured.support.center) + self.measured.margin + _BODY - self.arrival_m)
 
     def due(self, capture, point):
         m = self.measured
@@ -224,7 +225,10 @@ class Track:
 class Objects:
     """Per-episode object memory. Capture index counts executed actions."""
 
-    def __init__(self, masker, public_extent_m=0.):
+    def __init__(self, masker, public_extent_m=0., *, arrival_m=18.):
+        if arrival_m not in (5., 18.):
+            raise ValueError("Invalid task arrival distance")
+        self.arrival_m = arrival_m
         if not isfinite(public_extent_m) or public_extent_m < 0:
             raise ValueError("Expected a non-negative public extent")
         self.masker = masker
@@ -244,7 +248,7 @@ class Objects:
         candidates.sort()
         if not candidates or (len(candidates) > 1 and candidates[1][0]-candidates[0][0] <= .5):
             key = f"c{len(self.tracks)}"
-            self.tracks[key] = Track(replace(m, support=replace(m.support, id=key)))
+            self.tracks[key] = Track(replace(m, support=replace(m.support, id=key)), arrival_m=self.arrival_m)
             return
         d, key = candidates[0]
         track = self.tracks[key]
@@ -371,7 +375,7 @@ def _approach(grid, obs, track):
     horizontal = dist(start[:2], center[:2])
     # The motion follower treats endpoints within half a cell as reached.
     # Plan inside that tolerance; Stop still tests the actual measured pose.
-    radius = max(0., 18 - m.margin - _BODY - _VOXEL/2)
+    radius = max(0., track.arrival_m - m.margin - _BODY - _VOXEL/2)
     dz = center[2]-start[2]
     best = None
     # Ascend/descend only within the allowed horizontal target radius.

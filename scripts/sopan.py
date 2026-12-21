@@ -141,7 +141,8 @@ def summary(output):
     result = dict(protocol=plan["protocol"], split=plan["split"], templates=plan["templates"],
                   completed=len(rows), expected=len(plan["tasks"]), status=Counter(r["status"] for r in rows))
     if len(rows) == len(plan["tasks"]) and rows:
-        result.update({name: 100*sum(r[key] for r in rows)/len(rows) for name, key in
+        result.update({name: (100*sum(r[key] for r in rows)/len(rows)
+                              if all(r[key] is not None for r in rows) else None) for name, key in
                        [("SR", "success"), ("OSR", "oracle_success"), ("SPL", "spl")]})
         result.update(NE_m=sum(r["ne_m"] for r in rows)/len(rows))
     return result
