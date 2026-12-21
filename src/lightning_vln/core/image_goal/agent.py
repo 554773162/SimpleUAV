@@ -46,7 +46,14 @@ class ImageGoalPolicy:
     """一个回合一个实例。仅接收参考 RGB、真实观测和执行反馈。"""
 
     def __init__(self, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                 alignment_budget=6, verification_budget=3, variant="full", scene_window=20, search_budget=6):
+                 alignment_budget=6, verification_budget=3, variant="full", scene_window=20, search_budget=6,
+                 stage1_search=None):
+        self.investigation = None
+        if stage1_search is not None:
+            if stage1_search != "investigation" or variant != "full":
+                raise ValueError("完整导航仅 full 可选 investigation")
+            from .investigation import InvestigationPolicy
+            self.investigation = InvestigationPolicy(model, reference, output, limits)
         self.model, self.reference, self.output, self.limits = model, reference, output, limits
         self.variant, self.method = variant, method(variant)
         self.first_binding = None
@@ -469,6 +476,8 @@ class ImageGoalPolicy:
         if not self.method.viewpoint:
             self._start_mapping()
         elif self.aligned is None:
+            if self.investigation is not None:
+                return self.investigation.decide(context, observation, iteration)
             # 不把此前的语言猜测、工具报错文本或场景名称送回取景模型。
             self.state.pop("last_error")
             return self._scene()
@@ -488,6 +497,14 @@ class ImageGoalPolicy:
             self.changes.clear()
 
     def execute(self, world, obs, decision, limits, motion, trajectory):
+        if self.investigation is not None and self.aligned is None:
+            result = self.investigation.execute(world, obs, decision, limits, motion, trajectory)
+            if result["status"] == "aligned":
+                self.next_mark = self.investigation.next_mark
+                # 用被选中的本轮实拍立即开始融合。标记对齐并不终止完整任务。
+                self._finish_scene(obs.views[decision.camera])
+                result["status"] = "view_aligned"
+            return result
         if decision.action == "scan":
             self.memory.scan_position = obs.position.copy()
             heading, purpose = self.scan
@@ -551,17 +568,23 @@ class ImageGoalPolicy:
                 for index, crop in enumerate([item.crop, *item.view_crops]):
                     arrays[f"crop_{key}_{index}"] = np.frombuffer(crop, dtype=np.uint8)
             np.savez_compressed(self.output / "instance-map.npz", **arrays)
-        return dict(image_goal_version=tools.VERSION, variant=self.variant, mapped_frames=self.frames,
+        extra = {}
+        if self.investigation is not None:
+            extra = dict(stage1_search="investigation", stage1_requests=self.investigation.requests,
+                         alignment=self.investigation.alignment, stage1=self.investigation.summary(count))
+        return dict(**extra, image_goal_version=tools.VERSION, variant=self.variant, mapped_frames=self.frames,
                     alignment_fallback=self.fallback, calibration_revisions=self.revisions,
                     observation_attempts=self.observation_attempts, observation_arrivals=self.observation_arrivals,
                     verification_rounds=self.rounds, bound_instance_id=self.target)
 
 
 def run_image_goal(world, model, reference, output, limits, *, segmenter=None, ref_fov=None,
-                   alignment_budget=6, verification_budget=3, variant="full", scene_window=20, search_budget=6):
+                   alignment_budget=6, verification_budget=3, variant="full", scene_window=20, search_budget=6,
+                   stage1_search=None):
     policy = ImageGoalPolicy(model, reference, output, limits, segmenter=segmenter, ref_fov=ref_fov,
                              alignment_budget=alignment_budget, verification_budget=verification_budget,
-                             variant=variant, scene_window=scene_window, search_budget=search_budget)
+                             variant=variant, scene_window=scene_window, search_budget=search_budget,
+                             stage1_search=stage1_search)
     if not policy.method.mapping:
         from .baseline import run_baseline
         return run_baseline(world, model, reference, output, limits,

@@ -1,5 +1,6 @@
 """在固定实拍上对照起步探索或全局选图接口。默认只检查请求，--run 才调用模型。"""
 import argparse
+from dataclasses import asdict
 from hashlib import sha256
 import json
 import os
@@ -100,7 +101,7 @@ def _global_frame(episode, positions, trace, row, ref, obs, ids, current):
                 raw=images + raw, options=['CONTINUE', *options])
 
 
-def _load(episode, steps, reference, global_observation):
+def _reference(episode, reference):
     if not ((episode / 'observations.zip').is_file() or (episode / 'observations').is_dir()):
         raise ValueError('缺少 observations.zip 或 observations/ 原始四路 RGB-D，只有日志无法回放')
     if reference is None and not (episode / 'reference.jpg').is_file():
@@ -113,6 +114,11 @@ def _load(episode, steps, reference, global_observation):
             # 原运行已清理参考图，保持字节一致。替换成带元数据的原图时重新清理。
             ref = (path.read_bytes() if image.format == 'JPEG' and not image.getexif()
                    and not {'comment', 'xmp', 'icc_profile'} & image.info.keys() else reference_jpeg(path))
+    return ref
+
+
+def _load(episode, steps, reference, global_observation):
+    ref = _reference(episode, reference)
     decisions = [] if global_observation else _read(episode / 'decisions.jsonl')
     positions = [r for r in _read(episode / 'trajectory.jsonl') if r['event'] == 'decision_observation']
     legacy = not (episode / 'stage1.jsonl').exists()
@@ -180,12 +186,50 @@ def _ask(client, frame, case):
                           frame['last_error'], ablation=case)
 
 
+def _investigation_replay(episode, output, steps, reference, run, base_url, model, tool_mode, decisions):
+    """每帧从空调查状态开始。旧轨迹没有执行本次新选的动作，不能把下一帧当作其结果。"""
+    from lightning_vln.core.image_goal.investigation import InvestigationPolicy
+
+    ref = _reference(episode, reference)
+    positions = [r for r in _read(episode / 'trajectory.jsonl') if r['event'] == 'decision_observation']
+    limits = Limits(decisions=decisions)
+    requests = []
+    for step in steps:
+        if step >= decisions:
+            raise ValueError('实拍轮次超出决策预算，请用 --decisions 指定原预算')
+        obs = _observation(episode, positions, step)
+        requests.append(dict(iteration=step, remaining=decisions - step,
+                             images={k: sha256(v.rgb).hexdigest() for k, v in obs.views.items()}))
+    summary = dict(dry_run=not run, tool_mode=tool_mode, model=model, planned=len(steps),
+                   case='investigation', independent_frames=True, reference_sha256=sha256(ref).hexdigest())
+    output.mkdir(parents=True, exist_ok=False)
+    (output / 'requests.json').write_text(json.dumps(dict(summary, requests=requests), indent=2))
+    if run:
+        with (output / 'results.jsonl').open('x', encoding='utf-8') as stream:
+            for step in steps:
+                directory = output / f'{step:04d}'
+                directory.mkdir()
+                client = VLM(base_url, model, directory / 'model.jsonl', api_key=os.getenv('IMAGE_GOAL_API_KEY', ''),
+                             max_tokens=2048, image_goal_tool_mode=tool_mode)
+                policy = InvestigationPolicy(client, ref, directory, limits)
+                obs = _observation(episode, positions, step)
+                result = policy.decide(stage1.History('', limits.history_turns), obs, step)
+                row = dict(iteration=step, decision=asdict(result), requests=policy.requests, executed=False)
+                print(json.dumps(row, ensure_ascii=False), file=stream, flush=True)
+    return summary
+
+
 def replay(episode, output, *, steps=None, reference=None, run=False,
-           base_url=None, model=None, tool_mode=None, global_observation=False):
+           base_url=None, model=None, tool_mode=None, global_observation=False, investigation=False,
+           decisions=Limits().decisions):
+    if investigation and global_observation:
+        raise ValueError('持续调查与旧全局选图须分别回放')
+    if investigation and steps is None:
+        steps = (0,)
     if steps is None:
         steps = (30, 31, 32) if global_observation else (7, 8)
     if tool_mode is None:
-        tool_mode = 'json_schema' if global_observation else 'function_calling'
+        tool_mode = 'json_schema' if global_observation or investigation else 'function_calling'
     if not steps or any(i < 0 for i in steps) or len(steps) != len(set(steps)):
         raise ValueError('回放轮次须为不重复的非负整数')
     if (output.resolve().is_relative_to(episode.resolve()) or
@@ -196,6 +240,8 @@ def replay(episode, output, *, steps=None, reference=None, run=False,
         if (not model or url.scheme not in ('http', 'https') or not url.hostname
                 or url.username is not None or url.query or url.fragment):
             raise ValueError('--run 需要 --model 和不含凭据、查询参数的 --base-url')
+    if investigation:
+        return _investigation_replay(episode, output, steps, reference, run, base_url, model, tool_mode, decisions)
     preview = _Preview(tool_mode)
     requests, jobs = [], []
     cases = ('joint', 'observation') if global_observation else (*v1_request.ABLATIONS, 'v3')
@@ -235,6 +281,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--reference', type=Path, help='原任务参考图，缺省读取回合中的 reference.jpg')
     parser.add_argument('--global-observation', action='store_true', help='对照旧版全局联合决策与原图独立选图')
+    parser.add_argument('--investigation', action='store_true', help='逐帧独立构造调查与飞行方案，不执行动作')
+    parser.add_argument('--decisions', type=int, default=Limits().decisions, help='持续调查原决策预算，默认 40')
     parser.add_argument('--steps', type=int, nargs='+', help='默认起步 7 8，全局 30 31 32')
     parser.add_argument('--run', action='store_true')
     parser.add_argument('--base-url')

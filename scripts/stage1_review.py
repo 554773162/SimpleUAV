@@ -45,7 +45,8 @@ def _alignment_options(directory, summary):
                     or not isinstance(options, list) or not event.get('phase')):
                 raise ValueError('stage1.jsonl 中的决策轮次、阶段或选项无效')
             seen.add(step)
-            requests += 1
+            if event['phase'] != 'arrival_turn':
+                requests += 1
             offered.update((step, camera) for camera in CAMERAS if f'ALIGN({camera})' in options)
     if (not requests or len(seen) != summary['decisions']
             or requests != summary.get('stage1_requests', requests)):

@@ -108,11 +108,15 @@ def run(config, output):
         options = dict(variant=variant, segmenter=segmenter, ref_fov=config['ref_fov'],
                        scene_window=config.get('scene_window', 20), search_budget=config.get('search_budget', 6),
                        alignment_budget=config['alignment_budget'], verification_budget=config['verification_budget'])
+        if config.get('stage1_search') == 'investigation':
+            options.update(stage1_search='investigation')
     mapping = dict(variant=variant, mapping_backend=backend,
                    transports=transports(variant, config.get('tool_mode', 'json_schema')),
                    appearance='none' if backend == 'none' else 'openclip_vit_h_14' if config.get('clip_checkpoint') else 'rgb_histogram')
     if stage1:
         mapping.update(stage1_search=search, **flags)
+    elif 'stage1_search' in options:
+        mapping.update(stage1_search=options['stage1_search'])
     world = AirSimWorld(config['airsim_host'], config['airsim_port'], config['vehicle'])
     results = []
     try:
@@ -128,7 +132,7 @@ def run(config, output):
             model = VLM(config['base_url'], config['model'], episode / 'model.jsonl',
                         api_key=os.environ.get('IMAGE_GOAL_API_KEY', ''), max_tokens=2048,
                         image_goal_tool_mode=config.get('tool_mode', 'json_schema'))
-            if stage1:
+            if stage1 or config.get('stage1_search') == 'investigation':
                 (episode / 'reference.jpg').write_bytes(rgb)
             summary = navigate(world, model, rgb, episode, limits, **options)
             if world.collided():

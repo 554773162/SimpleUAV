@@ -323,7 +323,12 @@ def run_stage1(world, model, reference, output, limits, *, search="v3",
     flags = dict(split_observation=split_observation, scale_motion=scale_motion)
     if search == "v1" and any(flags.values()):
         raise ValueError("纯 V1 不使用四阶段观察选项")
-    if search == "v3":
+    if search == "investigation":
+        from .investigation import InvestigationPolicy
+        if any(flags.values()):
+            raise ValueError("investigation 不混用四阶段选项")
+        policy, history = InvestigationPolicy(model, reference, output, limits), History
+    elif search == "v3":
         policy, history = Stage1Policy(model, reference, output, limits, **flags), History
     elif search in ("v1", "v1_then_observe"):
         from .stage1_search import SearchHistory, SearchPolicy

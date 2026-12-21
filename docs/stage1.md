@@ -6,6 +6,33 @@
 
 [四阶段策略](../src/lightning_vln/core/image_goal/stage1.py) · [航点生成](../src/lightning_vln/core/image_goal/stage1_marks.py) · [配置](../configs/experiments/image-stage1.example.json) · [复现](#run) · [盲评](#blind)
 
+<a id="investigation"></a>
+
+## 持续调查与到达后的取景
+
+[独立取景配置](../configs/experiments/image-stage1-investigation.example.json)和[完整导航配置](../configs/experiments/image-full-investigation.example.json)都设置 `stage1_search=investigation`。沿用[准备与运行步骤](#run)，替换配置文件，使用新的输出目录。已有配置保留原行为。独立模式不启用 `split_observation` 和 `scale_motion`。完整模式示例使用 RGB-D 实例建图。
+
+本实现借鉴 [SOPAN 第 3 节](https://arxiv.org/html/2612.16723)中让同一线索产生多种观察方案、在选择前构造航点和持续调查的做法。这里的调查问题来自照片与实拍之间的空间对应。取景期间没有目标名称、实例框、标注位置或预建实例地图。
+
+1. **先看实际变化。** [取景策略](../src/lightning_vln/core/image_goal/investigation.py)将原始参考图、当前四路原片、还在调查的支撑图、上次提供证据的图和模型保留的重访图交给模型。相同轮次的同一路图只出现一次。模型核对上次的预期与实际位移、朝向、执行状态和实拍，说明哪一路能回答上次问题。初次请求的上次效果为空。模型可以保留、修订、结束或撤销问题。线索由当前相机、图中坐标、与参考图的对应依据和待查关系组成，也可以没有线索。
+2. **同时构造多种可选方案。** [空间工具](../src/lightning_vln/core/image_goal/observation_goals.py)对保留或新提出的线索分别尝试拉远、靠近、侧移和转向，另提供区域搜索、扫描和历史机位重访。没有有效深度时只沿世界系射线构造候选，不报告虚构的米数和成像倍率。历史机位不在视野内时可先朝来路转向。飞行航点须通过深度预检并在当前实拍上画出 W 编号。
+3. **再选怎么飞和怎么看。** 第二次请求在当前图上用青色 L 标注复查读图模型提出的线索点。黄色 W 标注空中航点。模型比较 G 编号对应的观察问题、W 航点、位移、预计到达偏航、视锥覆盖相机、尺度变化和动作数。相同 W 可以对应多个 G。转向航点飞行后可能暂时看不到线索，模型可选择再转向线索的两步方案。预计落入视锥只说明方向可见，遮挡和实际对应仍要由新实拍检查。模型返回选项、预期和选择依据。没有人工相似度分数触发阶段切换。
+4. **执行已选动作。** 移动和到达后的回看各消耗一次决策预算。剩余一次时不提供两步方案。到达后按实到位置修正回看方向，该步不再请求模型。平移受阻时撤销自动回看，将执行状态交回模型。下一次读图时报告实测变化。每次取景决策至多两次模型请求，格式错误不追加修复请求。该上限仅适用于取景阶段。
+5. **交接。** 读图请求只能提名当前一路匹配的实拍，第二次请求可以确认这一路或继续飞行。独立模式在 `aligned` 结束。完整模式在 `view_aligned` 用当前四路实拍启动实例建图，选中相机作为参考图校准的中介。随后沿用完整导航的前景反向校准、实例进近、拟停和复核。取景阶段没有用历史最佳图代替实拍的超时交接。总预算耗尽时直接结束。
+
+### 核对一次取景
+
+在 `stage1.jsonl` 的 `select_observation` 记录中按 `choice` 查 `input.options`，再按 `mark` 查 `visible` 中的世界航点。按轮次和调查 ID 对照 `investigations.jsonl` 中的 `selected`、`executed`、下一次 `review`。选择和执行之间可能多一条 `arrival_turn`，这是已选回看的执行记录。实际位置、控制反馈和相机原片分别保存在 `trajectory.jsonl`、`decisions.jsonl` 和 `observations.zip`。模型原始输出见 `model.jsonl`。完整模式的建图、绑定和停止记录见 `tools.jsonl`。
+
+可用任意保存了上述相机原片、位姿和参考图的旧回合做独立回放。下列命令只检查输入。调用现有模型时追加 `--run --base-url "$BASE_URL" --model "$MODEL"` 并换新输出目录。
+
+```bash
+python scripts/stage1_replay.py --investigation --episode "$episode" \
+  --steps 0 13 30 --decisions 40 --output outputs/investigation-replay
+```
+
+每个指定轮次从空调查记录开始，保留原预算的剩余次数。回放输出 `results.jsonl` 和按轮次分目录的模型与取景日志。旧轨迹没有执行新选的动作，因此不能把下一张历史画面当成新动作的结果。持续调查和恢复成功率需通过新闭环检验。
+
 <a id="split"></a>
 
 ## 分开判断是否保留照片和下一步如何飞
@@ -60,10 +87,11 @@ python scripts/stage1_replay.py --global-observation --episode "$episode" --outp
 
 ## 起步探索对照
 
-同一 `variant=stage1` 提供三种 `stage1_search` 设置。默认值 `v3` 保留旧配置的行为。三个设置都忽略目标标注，不加载实例建图权重。对照实验请统一任务清单、出生位、模型、请求协议和轮次预算，为每组准备独立输出目录。
+同一 `variant=stage1` 提供四种 `stage1_search` 设置。默认值 `v3` 保留旧配置的行为。四个设置都忽略目标标注，不加载实例建图权重。对照实验请统一任务清单、出生位、模型、请求协议和轮次预算，为每组准备独立输出目录。
 
 | 设置 | 局部探索如何选择 | 何时确认 |
 |---|---|---|
+| [investigation](#investigation) | 保留跨航段的调查问题，由模型对照实拍并选择观察航点和到达朝向 | 只提名并确认当轮实拍 |
 | [v3](../configs/experiments/image-stage1.example.json) | 同一请求在 MOVE、SCAN 和 KEEP 中单选 | 仅在 review 中确认 |
 | [v1](../configs/experiments/image-stage1-v1.example.json) | 复用 [007ae17 的探索提示和动作](https://github.com/554773162/SimpleUAV/blob/007ae17653cdf015ac6f51f671f060bee4d488ec/src/lightning_vln/core/image_goal/tools.py#L9-L14)，每次移动同时报告最相似相机、共视判断、是否更新历史照片、航点和理由 | 可以直接确认当前相机，首次共视后的六步调整预算耗尽则记录 `viewpoint_fallback`，不计为对齐 |
 | [v1_then_observe](../configs/experiments/image-stage1-v1-observe.example.json) | 与 v1 使用同一个探索请求，单独决定是否保留画面进入全局观察 | 必须经过 global、orbit 和 review，探索中的 align 只能提名局部实拍 |

@@ -30,6 +30,8 @@ python scripts/experiment.py image-run --output outputs/stage1-001
 
 [V1 探索对照](configs/experiments/image-stage1-v1.example.json)与 [V1 探索接四阶段观察](configs/experiments/image-stage1-v1-observe.example.json)使用同一探索接口。可直接复制相应示例替代上述配置。原配置继续运行 V3。详见[交接条件](docs/stage1.md#search)和[同帧回放](docs/stage1.md#replay)。
 
+试用[持续调查](docs/stage1.md#investigation)时，将上面命令的配置替换为[独立取景配置](configs/experiments/image-stage1-investigation.example.json)或[完整导航配置](configs/experiments/image-full-investigation.example.json)，使用新的输出目录。模型比较实拍，选择观察航点与到达朝向。完整导航在确认匹配的当轮实拍后启动 RGB-D 实例建图。
+
 ## 单张参考图导航（实验分支）
 
 本分支还提供[独立的纯图实例导航入口](docs/image-goal.md)。使用 Python 3.12，在仓库根目录安装 `python -m pip install -r requirements/image-goal.txt`。复制[示例配置](configs/experiments/image-goal.example.json)为 `configs/experiments/image-goal.local.json`，填写任务清单，或将 `dataset` 换为 `goal_image` 指向单张照片。最后一步要求启动对应的 AirSim 场景和兼容 Chat Completions 的多图模型服务。示例配置用 `"tool_mode": "function_calling"` 启用原生函数调用。若服务只支持结构化 JSON，准备实验前改为 `"tool_mode": "json_schema"`。两种方式共用动作和停止检查。

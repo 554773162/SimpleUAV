@@ -116,7 +116,9 @@ class VLM:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = "Bearer " + self.api_key
-        for attempt in range(2):  # 只修复一次输出格式；不重试网络故障或运动。
+        # 持续调查的读图、选取景各占一次请求。格式错误交回控制循环，不额外请求修复。
+        attempts = 1 if phase in ("image_goal_investigate", "image_goal_select_observation") else 2
+        for attempt in range(attempts):
             request = urllib.request.Request(self.url, json.dumps(body).encode(), headers)
             result = self._http_json(request)
             # 先落盘原始响应，再解析；非法尝试保留，不能被修复结果覆盖。
@@ -133,7 +135,7 @@ class VLM:
                     raise ValueError("模型输出没有正常结束：" + str(choice.get("finish_reason")))
                 return parser(choice["message"]["content"])
             except ValueError as error:
-                if attempt:
+                if attempt + 1 == attempts:
                     raise
                 if functions is not None:
                     # 未通过校验的调用不执行，也不构造虚假的工具结果。

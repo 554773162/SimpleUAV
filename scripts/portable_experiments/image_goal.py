@@ -34,16 +34,18 @@ def configure(path, *, check_weights=True):
         raise ValueError('已取消按视角阈值强制侧看，请删除 min_baseline_deg 后重新准备实验')
     stage1 = cfg.get('variant') == STAGE1
     defaults = dict(COMMON, stage1_search='v3', split_observation=False, scale_motion=False) if stage1 else DEFAULTS
+    if cfg.get('variant', 'full') == 'full' and cfg.get('stage1_search') == 'investigation':
+        defaults = dict(DEFAULTS, stage1_search='investigation')
     fields = {'schema', 'benchmark', 'scene', 'dataset', 'goal_image', 'model', 'mapping_backend'}
     extra = set(cfg) - set(defaults) - fields
     if extra or ('dataset' in cfg) == ('goal_image' in cfg):
         raise ValueError(f'只选 dataset 或 goal_image 之一，未知配置项 {sorted(extra)}')
     cfg = defaults | cfg
     if stage1:
-        if cfg['stage1_search'] not in ('v3', 'v1', 'v1_then_observe'):
-            raise ValueError('stage1_search 仅支持 v3、v1 或 v1_then_observe')
+        if cfg['stage1_search'] not in ('v3', 'v1', 'v1_then_observe', 'investigation'):
+            raise ValueError('stage1_search 仅支持 v3、v1、v1_then_observe 或 investigation')
         for name in ('split_observation', 'scale_motion'):
-            if type(cfg[name]) is not bool or (cfg[name] and cfg['stage1_search'] == 'v1'):
+            if type(cfg[name]) is not bool or (cfg[name] and cfg['stage1_search'] in ('v1', 'investigation')):
                 raise ValueError(f'{name} 必须是布尔值，只有 v3 和 v1_then_observe 可以启用')
         if cfg.setdefault('mapping_backend', 'none') != 'none':
             raise ValueError('stage1 仅接受 mapping_backend=none')
@@ -147,6 +149,8 @@ def command(action, config, output):
     if cfg['variant'] == STAGE1:
         result['metric_protocol'] = STAGE1_PROTOCOL
         result.update({k: cfg[k] for k in ('stage1_search', 'split_observation', 'scale_motion')})
+    elif 'stage1_search' in cfg:
+        result['stage1_search'] = cfg['stage1_search']
     if action == 'image-prepare':
         if any(root.is_relative_to(REPO / name) for name in ('src', 'scripts')):
             raise ValueError('不能在源码目录内准备实验')
