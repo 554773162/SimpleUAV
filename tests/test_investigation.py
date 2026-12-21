@@ -1,6 +1,9 @@
 """持续调查的请求、真实航点生成、预算、反馈及完整导航交接。仅替换 HTTP 和仿真。"""
 import json
 from pathlib import Path
+from io import BytesIO
+
+from PIL import Image
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -105,6 +108,11 @@ class InvestigationTests(unittest.TestCase):
         images, marks, rows, _ = construct(obs, {'L0.0': target}, None, [], Limits(), [], 1, 1, False)
         plain, rendered = render_marks(obs, marks)
         self.assertEqual(marks, rendered)
+        for row in rows:
+            if row['mark']:
+                self.assertIn(row['mark_camera'], obs.views)
+                self.assertEqual(row['forward_m'], row['delta_ned_m'][0])
+                self.assertEqual(row['right_m'], row['delta_ned_m'][1])
         self.assertNotEqual(dict(images)['当前相机 left'], dict(plain)['当前相机 left'])
         self.assertEqual(dict(images)['当前相机 front'], dict(plain)['当前相机 front'])
         self.assertEqual(view.rgb, raw)
@@ -113,6 +121,15 @@ class InvestigationTests(unittest.TestCase):
         later = self.world.observe()
         images, marks, _, _ = construct(later, {'I0': target}, None, [], Limits(), [], 1, 1, False)
         self.assertEqual(images, render_marks(later, marks)[0])
+
+    def test_center_mark_cannot_hide_source_patch_and_right_camera(self):
+        obs = self.world.observe()
+        view = obs.views['right']
+        support = Support.measure(Frame(0, 'right', view, obs.position, 0.), [500, 500])
+        images, _, rows, _ = construct(obs, {'L0.1': support}, None, [], Limits(), [], 1, 4, False)
+        with Image.open(BytesIO(dict(images)['当前相机 right'])) as marked:
+            self.assertGreater(marked.height, marked.width)
+        self.assertTrue(any(r.get('mark_camera') == 'right' and r['right_m'] > 0 for r in rows))
 
     def test_full_never_falls_back_to_memory_or_alignment_budget(self):
         model = VLM('http://localhost/v1', 'test', self.root / 'model.jsonl')

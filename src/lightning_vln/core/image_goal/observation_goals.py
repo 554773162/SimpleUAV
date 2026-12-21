@@ -189,7 +189,8 @@ def construct(obs, tasks, revisit, trail, limits, failed, next_mark, remaining, 
             unique[point]["uses"].append(use)
     pins = [(key, s.photo.camera, s.xy) for key, s in tasks.items()
             if s is not None and s.photo.view is obs.views[s.photo.camera]]
-    images, visible = render_marks(obs, list(unique.values()), pins=pins)
+    locations = {}
+    images, visible = render_marks(obs, list(unique.values()), pins=pins, locations=locations)
     for item in visible:
         end = np.asarray(item["xyz"])
         delta = end - start
@@ -214,4 +215,12 @@ def construct(obs, tasks, revisit, trail, limits, failed, next_mark, remaining, 
                 rows.append(_goal(obs, end, aim, purpose, key, support, mark=mark, turn=True))
     for offset in (-90., 90., 180.):
         rows.append(_goal(obs, start, current + offset, "scan", "search"))
+    for row in rows:
+        if row["mark"]:
+            # 飞行方向和抵达后朝向可能不同。保持 NED 航点，同时明确标记所在相机和机体相对方向。
+            row["mark_camera"] = locations[row["mark"]]
+            delta = np.asarray(row["delta_ned_m"])
+            forward, right = heading(current), heading(current + 90.)
+            row["forward_m"] = round(float(delta @ forward), 2)
+            row["right_m"] = round(float(delta @ right), 2)
     return images, visible, rows, next_mark
